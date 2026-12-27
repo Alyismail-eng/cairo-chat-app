@@ -78,6 +78,14 @@ service cloud.firestore {
           ));
     }
 
+    function isDmToAdmin(participantIds) {
+      return participantIds.size() == 2
+        && (
+          (participantIds[0] != request.auth.uid && isTargetAdmin(participantIds[0]))
+          || (participantIds[1] != request.auth.uid && isTargetAdmin(participantIds[1]))
+        );
+    }
+
     // ---------- Validation Blueprints ----------
 
     function isValidUserProfile(data, userId) {
@@ -455,6 +463,7 @@ service cloud.firestore {
         && isValidConversation(incoming())
         && incoming().createdBy == request.auth.uid
         && request.auth.uid in incoming().participantIds
+        && (incoming().type != 'dm' || !isDmToAdmin(incoming().participantIds))
         && incoming().createdAt == request.time
         && incoming().lastMessageAt == request.time;
       allow update: if isValidId(convId)
@@ -467,6 +476,7 @@ service cloud.firestore {
           isAdmin()
           || (isNotBanned()
             && request.auth.uid in existing().participantIds
+            && (existing().type != 'dm' || !isDmToAdmin(existing().participantIds))
             && incoming().participantIds == existing().participantIds
             && incoming().lastMessageAt == request.time
             && incoming().lastSenderId == request.auth.uid
@@ -487,7 +497,11 @@ service cloud.firestore {
           && isValidDirectMessage(incoming())
           && incoming().senderId == request.auth.uid
           && incoming().createdAt == request.time
-          && (request.auth.uid in get(/databases/$(database)/documents/conversations/$(convId)).data.participantIds);
+          && (request.auth.uid in get(/databases/$(database)/documents/conversations/$(convId)).data.participantIds)
+          && (
+            get(/databases/$(database)/documents/conversations/$(convId)).data.type != 'dm'
+            || !isDmToAdmin(get(/databases/$(database)/documents/conversations/$(convId)).data.participantIds)
+          );
         allow update: if false;
         allow delete: if isValidId(convId)
           && isValidId(msgId)

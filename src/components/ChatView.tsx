@@ -152,6 +152,16 @@ export function ChatView({
 
   const openDmWith = async (other: UserProfile, fromExternal = false) => {
     setChatError('');
+    setListError('');
+    if (isAdminProfile(other)) {
+      const msg = 'حساب الأدمن للمتابعة فقط';
+      console.error('openDmWith blocked (admin recipient):', { toUid: other.uid });
+      setListError(msg);
+      setChatError(msg);
+      setThreadOpen(false);
+      if (fromExternal && onCloseOverlay) onCloseOverlay();
+      return;
+    }
     if (me.isBanned) {
       setListError('حسابك موقوف حالياً ولا يمكنك بدء محادثات جديدة.');
       setChatError('حسابك موقوف حالياً ولا يمكنك إرسال رسائل.');
@@ -227,7 +237,10 @@ export function ChatView({
   const filteredMembers = useMemo(() => {
     const q = search.trim().toLowerCase();
     return members.filter(
-      (m) => m.uid !== me.uid && (!q || m.displayName.toLowerCase().includes(q))
+      (m) =>
+        m.uid !== me.uid &&
+        !isAdminProfile(m) &&
+        (!q || m.displayName.toLowerCase().includes(q))
     );
   }, [members, me.uid, search]);
 
@@ -256,7 +269,12 @@ export function ChatView({
       if (selectedMode === 'lounge') {
         await sendLoungeMessage(me, rawText);
       } else if (activeConvId) {
-        await sendDirectMessage(activeConvId, me, rawText);
+        if (isAdminProfile(activeOtherUser)) {
+          setDraft(rawText);
+          setChatError('حساب الأدمن للمتابعة فقط');
+          return;
+        }
+        await sendDirectMessage(activeConvId, me, rawText, activeOtherUser);
       }
     } catch (err) {
       console.error('Failed to send message:', { selectedMode, activeConvId, err });
@@ -337,7 +355,13 @@ export function ChatView({
                     key={conv.id}
                     type="button"
                     onClick={() => {
+                      if (isAdminProfile(other)) {
+                        setListError('حساب الأدمن للمتابعة فقط');
+                        console.error('Blocked opening existing DM with admin:', { otherUid });
+                        return;
+                      }
                       setChatError('');
+                      setListError('');
                       setActiveConvId(unifiedId);
                       setActiveOtherUser(
                         other || {

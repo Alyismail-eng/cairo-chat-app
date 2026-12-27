@@ -35,7 +35,7 @@ import { Avatar } from './Avatar';
 interface FriendsViewProps {
   me: UserProfile;
   members: UserProfile[];
-  onStartChat: (uid: string) => void;
+  onStartChat: (targetUser: Partial<UserProfile>) => void;
   onOpenProfile: (uid: string) => void;
 }
 
@@ -399,26 +399,29 @@ export function FriendsView({ me, members, onStartChat, onOpenProfile }: Friends
                         </button>
                       )}
 
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setActionError('');
-                          if (me.isBanned) {
-                            setActionError('حسابك موقوف حالياً ولا يمكنك إرسال رسائل.');
-                            return;
-                          }
-                          const targetUid = getUserId(m);
-                          if (!targetUid) {
-                            setActionError('تعذر تحديد معرف هذا المستخدم.');
-                            return;
-                          }
-                          onStartChat(targetUid);
-                        }}
-                        className="relative z-10 inline-flex min-h-[38px] items-center justify-center gap-1 rounded-lg bg-[#F0F2F5] px-3 text-xs font-semibold text-[#1C1E21] hover:bg-slate-200 dark:bg-[#3A3B3C] dark:text-[#E4E6EB]"
-                      >
-                        <MessageSquare className="h-3.5 w-3.5 text-[#1877F2]" />
-                        إرسال رسالة
-                      </button>
+                      {!isAdminProfile(m) && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setActionError('');
+                            if (me.isBanned) {
+                              setActionError('حسابك موقوف حالياً ولا يمكنك إرسال رسائل.');
+                              return;
+                            }
+                            const targetUid = getUserId(m);
+                            if (!targetUid) {
+                              setActionError('تعذر تحديد معرف هذا المستخدم.');
+                              console.error('FriendsView openChat missing target UID:', m);
+                              return;
+                            }
+                            onStartChat(m);
+                          }}
+                          className="relative z-10 pointer-events-auto inline-flex min-h-[38px] items-center justify-center gap-1 rounded-lg bg-[#F0F2F5] px-3 text-xs font-semibold text-[#1C1E21] hover:bg-slate-200 dark:bg-[#3A3B3C] dark:text-[#E4E6EB]"
+                        >
+                          <MessageSquare className="h-3.5 w-3.5 text-[#1877F2]" />
+                          إرسال رسالة
+                        </button>
+                      )}
                     </div>
                   </div>
                 );

@@ -73,6 +73,9 @@ export function formatChatErrorAr(error: unknown, fallback = 'تعذر إتما�
   if (lower.includes('permission') || lower.includes('insufficient')) {
     return 'لا توجد صلاحية كافية لإتمام هذه العملية (راجع قواعد Firestore أو حالة الحساب).';
   }
+  if (lower.includes('المتابعة فقط')) {
+    return 'حساب الأدمن للمتابعة فقط';
+  }
   if (lower.includes('banned') || lower.includes('موقوف')) {
     return 'حسابك موقوف حالياً ولا يمكنك إرسال رسائل.';
   }
@@ -412,6 +415,11 @@ export async function getOrCreateDmConversation(
   me: UserProfile,
   other: UserProfile
 ): Promise<string> {
+  if (isAdminProfile(other)) {
+    const err = new Error('حساب الأدمن للمتابعة فقط');
+    console.error('getOrCreateDmConversation blocked (admin recipient):', { toUid: other.uid });
+    throw err;
+  }
   const convId = makeConversationId(me.uid, other.uid);
   const convRef = doc(db, 'conversations', convId);
   try {
@@ -430,6 +438,7 @@ export async function getOrCreateDmConversation(
     }
     return convId;
   } catch (error) {
+    console.error('getOrCreateDmConversation failed:', { convId, error });
     handleFirestoreError(error, OperationType.WRITE, `conversations/${convId}`);
   }
 }
@@ -437,8 +446,14 @@ export async function getOrCreateDmConversation(
 export async function sendDirectMessage(
   convId: string,
   sender: UserProfile,
-  rawText: string
+  rawText: string,
+  recipient?: Partial<UserProfile> | null
 ): Promise<{ queued?: boolean }> {
+  if (isAdminProfile(recipient)) {
+    const err = new Error('حساب الأدمن للمتابعة فقط');
+    console.error('sendDirectMessage blocked (admin recipient):', { convId, toUid: recipient?.uid || recipient?.id });
+    throw err;
+  }
   const text = sanitizeText(rawText, LIMITS.MESSAGE_TEXT_MAX);
   if (!text) return {};
   const clean = {

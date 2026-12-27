@@ -45,7 +45,7 @@ import { Avatar } from './Avatar';
 interface FeedViewProps {
   me: UserProfile;
   isAdmin: boolean;
-  onMessageAuthor: (uid: string) => void;
+  onMessageAuthor: (targetUser: Partial<UserProfile>) => void;
   onOpenProfile: (uid: string) => void;
 }
 

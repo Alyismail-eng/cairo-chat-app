@@ -1,13 +1,13 @@
 import { FormEvent, useState } from 'react';
 import { Check, MessageSquare, Pencil, Search } from 'lucide-react';
 import { updateMyProfile } from '../lib/socialApi';
-import { getUserId, LIMITS, UserProfile } from '../types/social';
+import { getUserId, isAdminProfile, LIMITS, UserProfile } from '../types/social';
 import { Avatar } from './Avatar';
 
 interface MembersViewProps {
   me: UserProfile;
   members: UserProfile[];
-  onStartChat: (uid: string) => void;
+  onStartChat: (targetUser: Partial<UserProfile>) => void;
   onProfileUpdated: (patch: { displayName: string; bio: string; photoURL: string }) => void;
 }
 
@@ -176,10 +176,10 @@ export function MembersView({ me, members, onStartChat, onProfileUpdated }: Memb
                   </p>
                 </div>
               </div>
-              {getUserId(m) !== me.uid && (
+              {getUserId(m) !== me.uid && !isAdminProfile(m) && (
                 <button
                   type="button"
-                  onClick={() => onStartChat(getUserId(m))}
+                  onClick={() => onStartChat(m)}
                   className="relative z-10 pointer-events-auto inline-flex min-h-[38px] shrink-0 items-center gap-1.5 rounded-lg bg-[#1877F2]/10 px-3 text-xs font-semibold text-[#1877F2] transition hover:bg-[#1877F2] hover:text-white dark:bg-[#2D88FF]/15 dark:text-[#2D88FF] dark:hover:bg-[#2D88FF] dark:hover:text-white"
                 >
                   <MessageSquare className="h-3.5 w-3.5" />

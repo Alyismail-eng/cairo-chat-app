@@ -194,10 +194,21 @@ export default function App() {
 
   const isAdmin = Boolean(isAdminProfile(profile) || isVerifiedBootstrapAdmin(fbUser));
 
-  const openChat = (targetUid: string) => {
+  const openChat = (targetUser: Partial<UserProfile> | null | undefined) => {
     setActionToast('');
-    const uid = (targetUid || '').trim();
+    if (!targetUser) {
+      console.error('openChat called with empty targetUser');
+      setActionToast('تعذر تحديد معرف هذا المستخدم لبدء المحادثة.');
+      return;
+    }
+    if (isAdminProfile(targetUser)) {
+      console.error('openChat blocked for admin account:', { targetUid: getUserId(targetUser) });
+      setActionToast('حساب الأدمن للمتابعة فقط');
+      return;
+    }
+    const uid = getUserId(targetUser);
     if (!uid) {
+      console.error('openChat missing uid/id on targetUser:', targetUser);
       setActionToast('تعذر تحديد معرف هذا المستخدم لبدء المحادثة.');
       return;
     }
@@ -658,15 +669,17 @@ export default function App() {
                             {m.displayName}
                           </span>
                         </button>
-                        <button
-                          type="button"
-                          onClick={() => openChat(getUserId(m))}
-                          aria-label={`مراسلة ${m.displayName}`}
-                          title="إرسال رسالة"
-                          className="relative z-10 pointer-events-auto flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[#65676B] transition hover:bg-[#1877F2]/10 hover:text-[#1877F2] dark:text-[#B0B3B8]"
-                        >
-                          <MessageCircle className="h-4 w-4" />
-                        </button>
+                        {!isAdminProfile(m) && (
+                          <button
+                            type="button"
+                            onClick={() => openChat(m)}
+                            aria-label={`مراسلة ${m.displayName}`}
+                            title="إرسال رسالة"
+                            className="relative z-10 pointer-events-auto flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[#65676B] transition hover:bg-[#1877F2]/10 hover:text-[#1877F2] dark:text-[#B0B3B8]"
+                          >
+                            <MessageCircle className="h-4 w-4" />
+                          </button>
+                        )}
                       </div>
                     ))
                 )}

@@ -52,7 +52,7 @@ interface ProfileViewProps {
   target: UserProfile;
   isAdmin: boolean;
   onBackToMine?: () => void;
-  onStartChat: (uid: string) => void;
+  onStartChat: (targetUser: Partial<UserProfile>) => void;
   onProfileUpdated: (patch: { displayName: string; bio: string; photoURL: string }) => void;
 }
 
@@ -442,26 +442,29 @@ export function ProfileView({
                     </button>
                   )}
 
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setActionError('');
-                      if (me.isBanned) {
-                        setActionError('حسابك موقوف حالياً ولا يمكنك إرسال رسائل.');
-                        return;
-                      }
-                      const targetUid = getUserId(target);
-                      if (!targetUid) {
-                        setActionError('تعذر تحديد معرف هذا المستخدم.');
-                        return;
-                      }
-                      onStartChat(targetUid);
-                    }}
-                    className="relative z-10 inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-[#F0F2F5] px-4 text-xs font-bold text-[#1C1E21] hover:bg-slate-200 dark:bg-[#3A3B3C] dark:text-[#E4E6EB]"
-                  >
-                    <MessageSquare className="h-4 w-4 text-[#1877F2]" />
-                    إرسال رسالة
-                  </button>
+                  {!targetIsAdmin && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setActionError('');
+                        if (me.isBanned) {
+                          setActionError('حسابك موقوف حالياً ولا يمكنك إرسال رسائل.');
+                          return;
+                        }
+                        const targetUid = getUserId(target);
+                        if (!targetUid) {
+                          setActionError('تعذر تحديد معرف هذا المستخدم.');
+                          console.error('ProfileView openChat missing target UID:', target);
+                          return;
+                        }
+                        onStartChat(target);
+                      }}
+                      className="relative z-10 pointer-events-auto inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-[#F0F2F5] px-4 text-xs font-bold text-[#1C1E21] hover:bg-slate-200 dark:bg-[#3A3B3C] dark:text-[#E4E6EB]"
+                    >
+                      <MessageSquare className="h-4 w-4 text-[#1877F2]" />
+                      إرسال رسالة
+                    </button>
+                  )}
                 </>
               )}
             </div>
