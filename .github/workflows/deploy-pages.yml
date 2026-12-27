@@ -27,12 +27,7 @@ jobs:
           node-version: 24
 
       - name: Install dependencies
-        run: |
-          if [ -f package-lock.json ]; then
-            npm ci --legacy-peer-deps
-          else
-            npm install --legacy-peer-deps
-          fi
+        run: npm install --legacy-peer-deps --no-audit --no-fund
 
       - name: Setup Pages
         id: pages
