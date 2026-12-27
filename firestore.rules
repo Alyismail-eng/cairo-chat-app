@@ -45,6 +45,22 @@ service cloud.firestore {
       return url is string && url.size() <= 500 && (url.size() == 0 || url.matches('^https://.*'));
     }
 
+    function isSafeAvatar(val) {
+      return val is string && (
+        val.size() == 0
+        || (val.size() <= 500 && val.matches('^https://.*'))
+        || (val.size() <= 150000 && val.matches('^data:image/(jpeg|jpg|png|webp);base64,.*'))
+      );
+    }
+
+    function isSafePostImage(val) {
+      return val is string && (
+        val.size() == 0
+        || (val.size() <= 500 && val.matches('^https://.*'))
+        || (val.size() <= 600000 && val.matches('^data:image/(jpeg|jpg|png|webp);base64,.*'))
+      );
+    }
+
     function isNotBanned() {
       return isSignedIn() && (
         isAdmin()
@@ -61,7 +77,7 @@ service cloud.firestore {
         && isValidId(data.uid)
         && data.uid == userId
         && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 60
-        && isSafeUrl(data.photoURL)
+        && isSafeAvatar(data.photoURL)
         && data.bio is string && data.bio.size() <= 240
         && (data.role == 'user' || data.role == 'admin')
         && data.isBanned is bool
@@ -111,11 +127,11 @@ service cloud.firestore {
         ])
         && isValidId(data.authorId)
         && data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 60
-        && isSafeUrl(data.authorPhoto)
+        && isSafeAvatar(data.authorPhoto)
         && (data.authorRole == 'user' || data.authorRole == 'admin')
         && data.text is string && data.text.size() >= 1 && data.text.size() <= 2000
         && data.feeling is string && data.feeling.size() <= 40
-        && isSafeUrl(data.imageUrl)
+        && isSafePostImage(data.imageUrl)
         && data.visibility == 'public'
         && data.likesCount is int && data.likesCount >= 0
         && data.commentsCount is int && data.commentsCount >= 0
@@ -137,7 +153,7 @@ service cloud.firestore {
         && data.keys().hasOnly(['authorId', 'authorName', 'authorPhoto', 'text', 'createdAt'])
         && isValidId(data.authorId)
         && data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 60
-        && isSafeUrl(data.authorPhoto)
+        && isSafeAvatar(data.authorPhoto)
         && data.text is string && data.text.size() >= 1 && data.text.size() <= 600
         && data.createdAt is timestamp;
     }
@@ -147,7 +163,7 @@ service cloud.firestore {
         && data.keys().hasOnly(['senderId', 'senderName', 'senderPhoto', 'senderRole', 'text', 'channel', 'createdAt'])
         && isValidId(data.senderId)
         && data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 60
-        && isSafeUrl(data.senderPhoto)
+        && isSafeAvatar(data.senderPhoto)
         && (data.senderRole == 'user' || data.senderRole == 'admin')
         && data.text is string && data.text.size() >= 1 && data.text.size() <= 1500
         && data.channel == 'general'
@@ -183,6 +199,59 @@ service cloud.firestore {
         && data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 60
         && data.text is string && data.text.size() >= 1 && data.text.size() <= 1500
         && data.createdAt is timestamp;
+    }
+
+    function isValidFriendRequest(data) {
+      return data.keys().hasAll([
+          'fromUid', 'fromName', 'fromPhoto', 'toUid', 'toName', 'toPhoto',
+          'participantIds', 'status', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'fromUid', 'fromName', 'fromPhoto', 'toUid', 'toName', 'toPhoto',
+          'participantIds', 'status', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.fromUid)
+        && isValidId(data.toUid)
+        && data.fromUid != data.toUid
+        && data.fromName is string && data.fromName.size() >= 1 && data.fromName.size() <= 60
+        && data.toName is string && data.toName.size() >= 1 && data.toName.size() <= 60
+        && isSafeAvatar(data.fromPhoto)
+        && isSafeAvatar(data.toPhoto)
+        && data.participantIds is list && data.participantIds.size() == 2
+        && data.participantIds[0] is string
+        && data.fromUid in data.participantIds
+        && data.toUid in data.participantIds
+        && (data.status == 'pending' || data.status == 'accepted' || data.status == 'rejected')
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidFriendship(data) {
+      return data.keys().hasAll(['participantIds', 'createdAt'])
+        && data.keys().hasOnly(['participantIds', 'createdAt'])
+        && data.participantIds is list && data.participantIds.size() == 2
+        && data.participantIds[0] is string
+        && data.createdAt is timestamp;
+    }
+
+    function isValidSupportTicket(data) {
+      return data.keys().hasAll([
+          'authorId', 'authorName', 'authorEmail', 'category',
+          'subject', 'body', 'status', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'authorId', 'authorName', 'authorEmail', 'category',
+          'subject', 'body', 'status', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.authorId)
+        && data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 60
+        && data.authorEmail is string && data.authorEmail.size() >= 3 && data.authorEmail.size() <= 180
+        && (data.category == 'technical' || data.category == 'report' || data.category == 'suggestion' || data.category == 'inquiry')
+        && data.subject is string && data.subject.size() >= 1 && data.subject.size() <= 120
+        && data.body is string && data.body.size() >= 1 && data.body.size() <= 1500
+        && (data.status == 'open' || data.status == 'resolved')
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
     }
 
     // ---------- /admins/{userId} ----------
@@ -304,7 +373,6 @@ service cloud.firestore {
         );
       allow delete: if isValidId(postId) && (isOwner(existing().authorId) || isAdmin());
 
-      // ---------- /posts/{postId}/likes/{userId} ----------
       match /likes/{userId} {
         allow get: if isValidId(postId) && isValidId(userId) && isSignedIn();
         allow list: if isSignedIn() && existing().userId == request.auth.uid;
@@ -326,7 +394,6 @@ service cloud.firestore {
              == get(/databases/$(database)/documents/posts/$(postId)).data.likesCount - 1;
       }
 
-      // ---------- /posts/{postId}/comments/{commentId} ----------
       match /comments/{commentId} {
         allow get: if isValidId(postId) && isValidId(commentId) && isSignedIn();
         allow list: if isSignedIn() && exists(/databases/$(database)/documents/posts/$(postId));
@@ -346,7 +413,7 @@ service cloud.firestore {
       }
     }
 
-    // ---------- /lounge/{msgId} (Public Real-Time Community Chat) ----------
+    // ---------- /lounge/{msgId} ----------
     match /lounge/{msgId} {
       allow get: if isValidId(msgId) && isSignedIn();
       allow list: if isSignedIn() && existing().channel == 'general';
@@ -360,7 +427,7 @@ service cloud.firestore {
       allow delete: if isValidId(msgId) && (isOwner(existing().senderId) || isAdmin());
     }
 
-    // ---------- /conversations/{convId} (Private DMs & Groups) ----------
+    // ---------- /conversations/{convId} ----------
     match /conversations/{convId} {
       allow get: if isValidId(convId) && isSignedIn() && (request.auth.uid in existing().participantIds || isAdmin());
       allow list: if isSignedIn() && (request.auth.uid in existing().participantIds || isAdmin());
@@ -388,7 +455,6 @@ service cloud.firestore {
         );
       allow delete: if isValidId(convId) && isAdmin();
 
-      // ---------- /conversations/{convId}/messages/{msgId} ----------
       match /messages/{msgId} {
         allow get: if isValidId(convId)
           && isValidId(msgId)
@@ -408,6 +474,68 @@ service cloud.firestore {
           && isValidId(msgId)
           && (isOwner(existing().senderId) || isAdmin());
       }
+    }
+
+    // ---------- /friendRequests/{reqId} ----------
+    match /friendRequests/{reqId} {
+      allow get: if isValidId(reqId) && isSignedIn() && (request.auth.uid in existing().participantIds || isAdmin());
+      allow list: if isSignedIn() && (request.auth.uid in existing().participantIds || isAdmin());
+      allow create: if isValidId(reqId)
+        && isNotBanned()
+        && isValidFriendRequest(incoming())
+        && incoming().fromUid == request.auth.uid
+        && incoming().status == 'pending'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(reqId)
+        && isSignedIn()
+        && isValidFriendRequest(incoming())
+        && incoming().fromUid == existing().fromUid
+        && incoming().toUid == existing().toUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+        && (
+          isAdmin()
+          || (existing().toUid == request.auth.uid && existing().status == 'pending' && (incoming().status == 'accepted' || incoming().status == 'rejected'))
+        );
+      allow delete: if isValidId(reqId) && isSignedIn() && (request.auth.uid in existing().participantIds || isAdmin());
+    }
+
+    // ---------- /friends/{pairId} ----------
+    match /friends/{pairId} {
+      allow get: if isValidId(pairId) && isSignedIn() && (request.auth.uid in existing().participantIds || isAdmin());
+      allow list: if isSignedIn() && (request.auth.uid in existing().participantIds || isAdmin());
+      allow create: if isValidId(pairId)
+        && isNotBanned()
+        && isValidFriendship(incoming())
+        && request.auth.uid in incoming().participantIds
+        && incoming().createdAt == request.time
+        && existsAfter(/databases/$(database)/documents/friendRequests/$(pairId))
+        && getAfter(/databases/$(database)/documents/friendRequests/$(pairId)).data.status == 'accepted';
+      allow update: if false;
+      allow delete: if isValidId(pairId) && isSignedIn() && (request.auth.uid in existing().participantIds || isAdmin());
+    }
+
+    // ---------- /supportTickets/{ticketId} (Admin + Ticket Author only) ----------
+    match /supportTickets/{ticketId} {
+      allow get: if isValidId(ticketId) && (isAdmin() || isOwner(existing().authorId));
+      allow list: if isAdmin() || (isSignedIn() && existing().authorId == request.auth.uid);
+      allow create: if isValidId(ticketId)
+        && isSignedIn()
+        && isValidSupportTicket(incoming())
+        && incoming().authorId == request.auth.uid
+        && incoming().status == 'open'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(ticketId)
+        && isAdmin()
+        && isValidSupportTicket(incoming())
+        && incoming().authorId == existing().authorId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
+      allow delete: if isValidId(ticketId) && (isAdmin() || isOwner(existing().authorId));
     }
   }
 }

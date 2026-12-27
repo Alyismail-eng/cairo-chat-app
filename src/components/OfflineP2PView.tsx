@@ -619,12 +619,28 @@ export function OfflineP2PView({ defaultName }: OfflineP2PViewProps) {
           <h3 className="font-display text-base font-bold text-[#1C1E21] dark:text-[#E4E6EB]">
             الاتصال عبر البلوتوث (BLE)
           </h3>
-          {btSupported ? (
-            <div className="mt-2 space-y-3">
-              <p className="text-xs leading-relaxed text-[#65676B] dark:text-[#B0B3B8]">
-                يدعم متصفحك Web Bluetooth للاتصال بأجهزة BLE المتوافقة (خدمة 0xFFE0 / 0xFFE1). للدردشة
-                بين هاتفين عاديين بدون نت نوصي باستخدام تبويب <strong>واي فاي هوت سبوت</strong> أعلاه لأنه
-                يعمل مباشرة بين أي متصفحين بدون تطبيق إضافي.
+
+          <div className="mt-2 space-y-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs leading-relaxed text-amber-900 dark:border-amber-900/40 dark:bg-amber-950/30 dark:text-amber-200">
+            <p>
+              ميزة <strong>Web Bluetooth</strong> غير مدعومة على Safari/iPhone ومقيّدة على الويب للاتصال
+              بين هاتفين بدون تطبيق أصلي. للحصول على شات فوري بدون إنترنت بين أي هاتفين الآن، انتقل إلى
+              وضع <strong>واي فاي هوت سبوت</strong> أو استخدم نسخة <strong>APK</strong> المستقبلية
+              ({typeof window !== 'undefined' && window.WaselNative ? 'تم رصد جسر APK الأصلي' : 'في انتظار الترحيل لـ Android APK'}).
+            </p>
+            <button
+              type="button"
+              onClick={() => setTransport('hotspot')}
+              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg bg-[#1877F2] px-4 text-xs font-bold text-white transition hover:bg-[#166FE5]"
+            >
+              <Wifi className="h-3.5 w-3.5" />
+              التحويل إلى واي فاي هوت سبوت (يعمل على كل الهواتف)
+            </button>
+          </div>
+
+          {btSupported && (
+            <div className="mt-3 space-y-2.5 border-t border-slate-200 pt-3 dark:border-[#3A3B3C]">
+              <p className="text-xs text-[#65676B] dark:text-[#B0B3B8]">
+                يدعم متصفحك الحالي الاتصال التجريبي بأجهزة BLE المتوافقة (خدمة 0xFFE0 / 0xFFE1):
               </p>
               <div className="flex flex-wrap items-center gap-3">
                 {btStatus !== 'connected' ? (
@@ -632,10 +648,10 @@ export function OfflineP2PView({ defaultName }: OfflineP2PViewProps) {
                     type="button"
                     onClick={handleConnectBluetooth}
                     disabled={btStatus === 'connecting'}
-                    className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-[#1877F2] px-5 text-sm font-semibold text-white transition hover:bg-[#166FE5] disabled:opacity-60"
+                    className="inline-flex min-h-[42px] items-center gap-2 rounded-xl border border-slate-300 bg-white px-4 text-xs font-semibold text-[#1C1E21] hover:bg-slate-50 disabled:opacity-60 dark:border-[#4E4F50] dark:bg-[#3A3B3C] dark:text-[#E4E6EB]"
                   >
-                    <Bluetooth className="h-4 w-4" />
-                    {btStatus === 'connecting' ? 'جاري البحث عن أجهزة...' : 'البحث والاتصال بجهاز بلوتوث'}
+                    <Bluetooth className="h-4 w-4 text-[#1877F2]" />
+                    {btStatus === 'connecting' ? 'جاري البحث...' : 'بحث عن جهاز BLE'}
                   </button>
                 ) : (
                   <div className="flex items-center gap-3 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2 text-sm text-emerald-800 dark:border-emerald-900/50 dark:bg-emerald-950/30 dark:text-emerald-200">
@@ -655,16 +671,6 @@ export function OfflineP2PView({ defaultName }: OfflineP2PViewProps) {
                 )}
               </div>
               {btError && <p className="text-xs text-red-600 dark:text-red-400">{btError}</p>}
-            </div>
-          ) : (
-            <div className="mt-2 space-y-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs leading-relaxed text-amber-900 dark:border-amber-900/40 dark:bg-amber-950/30 dark:text-amber-200">
-              <p>
-                متصفحك الحالي (مثل Safari على الآيفون) لا يتيح ميزة Web Bluetooth للمواقع حسب قيود Apple.
-              </p>
-              <p>
-                الحل الفوري بدون نت على الآيفون والأندرويد معاً هو <strong>واي فاي هوت سبوت</strong>: اضغط
-                على تبويب «واي فاي هوت سبوت» بالأعلى وتبادل كود QR مع الهاتف الثاني.
-              </p>
             </div>
           )}
         </div>

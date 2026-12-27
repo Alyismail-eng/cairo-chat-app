@@ -20,6 +20,7 @@ import {
   Conversation,
   DirectMessage,
   formatRelativeAr,
+  isUserOnline,
   LIMITS,
   LoungeMessage,
   tsMillis,
@@ -33,6 +34,7 @@ interface ChatViewProps {
   members: UserProfile[];
   initialTargetUid?: string | null;
   onClearTarget?: () => void;
+  onOpenProfile?: (uid: string) => void;
 }
 
 export function ChatView({
@@ -41,6 +43,7 @@ export function ChatView({
   members,
   initialTargetUid,
   onClearTarget,
+  onOpenProfile,
 }: ChatViewProps) {
   const [selectedMode, setSelectedMode] = useState<'lounge' | 'dm'>('lounge');
   const [activeConvId, setActiveConvId] = useState<string | null>(null);
@@ -243,6 +246,7 @@ export function ChatView({
                       src={other?.photoURL}
                       size="md"
                       isAdmin={other?.role === 'admin'}
+                      online={isUserOnline(other?.lastSeenAt)}
                     />
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center justify-between gap-2">
@@ -280,7 +284,13 @@ export function ChatView({
                   onClick={() => openDmWith(m)}
                   className="flex min-h-[52px] w-full items-center gap-2.5 rounded-xl px-2.5 py-1.5 text-right transition hover:bg-black/5 dark:hover:bg-white/5"
                 >
-                  <Avatar name={m.displayName} src={m.photoURL} size="sm" isAdmin={m.role === 'admin'} />
+                  <Avatar
+                    name={m.displayName}
+                    src={m.photoURL}
+                    size="sm"
+                    isAdmin={m.role === 'admin'}
+                    online={isUserOnline(m.lastSeenAt)}
+                  />
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-sm font-medium text-[#1C1E21] dark:text-[#E4E6EB]">
                       {m.displayName}
@@ -327,22 +337,27 @@ export function ChatView({
               </div>
             </>
           ) : (
-            <>
+            <button
+              type="button"
+              onClick={() => activeOtherUser && onOpenProfile?.(activeOtherUser.uid)}
+              className="flex items-center gap-3 rounded-xl px-1 py-0.5 text-right transition hover:bg-black/5 dark:hover:bg-white/5"
+            >
               <Avatar
                 name={activeOtherUser?.displayName || 'مستخدم'}
                 src={activeOtherUser?.photoURL}
                 size="md"
                 isAdmin={activeOtherUser?.role === 'admin'}
+                online={isUserOnline(activeOtherUser?.lastSeenAt)}
               />
               <div>
                 <h3 className="font-display text-sm font-bold text-[#1C1E21] dark:text-[#E4E6EB]">
                   {activeOtherUser?.displayName || 'محادثة خاصة'}
                 </h3>
                 <p className="text-xs text-[#65676B] dark:text-[#B0B3B8]">
-                  محادثة خاصة محمية بقواعد Firebase
+                  {isUserOnline(activeOtherUser?.lastSeenAt) ? 'متصل الآن' : 'محادثة خاصة'}
                 </p>
               </div>
-            </>
+            </button>
           )}
         </div>
 
@@ -362,16 +377,34 @@ export function ChatView({
                     className={`flex items-end gap-2 ${mine ? 'justify-start' : 'justify-end'}`}
                   >
                     {!mine && (
-                      <Avatar
-                        name={msg.senderName}
-                        src={msg.senderPhoto}
-                        size="xs"
-                        isAdmin={msg.senderRole === 'admin'}
-                      />
+                      <button
+                        type="button"
+                        onClick={() => onOpenProfile?.(msg.senderId)}
+                        className="shrink-0"
+                        aria-label={`عرض ملف ${msg.senderName}`}
+                      >
+                        <Avatar
+                          name={msg.senderName}
+                          src={msg.senderPhoto}
+                          size="xs"
+                          isAdmin={msg.senderRole === 'admin'}
+                        />
+                      </button>
                     )}
                     <div className={`flex max-w-[78%] flex-col ${mine ? 'items-start' : 'items-end'}`}>
                       <span className="mb-0.5 text-[11px] text-[#65676B] dark:text-[#B0B3B8]">
-                        {mine ? 'أنت' : msg.senderName} · {formatRelativeAr(msg.createdAt)}
+                        {mine ? (
+                          'أنت'
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => onOpenProfile?.(msg.senderId)}
+                            className="font-semibold hover:underline"
+                          >
+                            {msg.senderName}
+                          </button>
+                        )}{' '}
+                        · {formatRelativeAr(msg.createdAt)}
                       </span>
                       <div className="group flex items-center gap-1.5">
                         <div

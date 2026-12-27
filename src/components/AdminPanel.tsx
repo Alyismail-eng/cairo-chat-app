@@ -9,12 +9,15 @@ import {
 } from 'firebase/firestore';
 import {
   Ban,
+  CheckCircle2,
   ExternalLink,
+  LifeBuoy,
   Megaphone,
   Pin,
   ShieldCheck,
   Trash2,
 } from 'lucide-react';
+import { APP_CONFIG, openSafeExternal } from '../config/appConfig';
 import {
   db,
   FIREBASE_CONFIG_PROJECT_ID,
@@ -26,15 +29,18 @@ import {
   createAnnouncement,
   deleteAnnouncement,
   deletePost,
+  deleteSupportTicket,
   setUserBanned,
   setUserRole,
   togglePinPost,
+  updateSupportTicketStatus,
 } from '../lib/socialApi';
 import {
   Announcement,
   formatRelativeAr,
   LIMITS,
   Post,
+  SupportTicket,
   tsMillis,
   UserPrivate,
   UserProfile,
@@ -50,6 +56,7 @@ export function AdminPanel({ me, members }: AdminPanelProps) {
   const [privateMap, setPrivateMap] = useState<Record<string, UserPrivate>>({});
   const [posts, setPosts] = useState<Post[]>([]);
   const [announcements, setAnnouncements] = useState<Announcement[]>([]);
+  const [tickets, setTickets] = useState<SupportTicket[]>([]);
   const [loungeCount, setLoungeCount] = useState<number>(0);
 
   const [annTitle, setAnnTitle] = useState('');
@@ -93,6 +100,18 @@ export function AdminPanel({ me, members }: AdminPanelProps) {
       (err) => handleFirestoreError(err, OperationType.LIST, 'announcements')
     );
 
+    const unsubTickets = onSnapshot(
+      query(collection(db, 'supportTickets'), limit(50)),
+      (snap) => {
+        setTickets(
+          snap.docs
+            .map((d) => ({ id: d.id, ...(d.data() as Omit<SupportTicket, 'id'>) }))
+            .sort((a, b) => tsMillis(b.createdAt) - tsMillis(a.createdAt))
+        );
+      },
+      () => setTickets([])
+    );
+
     getCountFromServer(query(collection(db, 'lounge'), where('channel', '==', 'general')))
       .then((res) => setLoungeCount(res.data().count))
       .catch(() => setLoungeCount(0));
@@ -101,6 +120,7 @@ export function AdminPanel({ me, members }: AdminPanelProps) {
       unsubPriv();
       unsubPosts();
       unsubAnn();
+      unsubTickets();
     };
   }, []);
 
@@ -367,6 +387,86 @@ export function AdminPanel({ me, members }: AdminPanelProps) {
             ))
           )}
         </div>
+      </div>
+      {/* Support Tickets (Admin Only) */}
+      <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-[#3A3B3C] dark:bg-[#242526]">
+        <h3 className="flex items-center gap-2 font-display text-base font-bold text-[#1C1E21] dark:text-[#E4E6EB]">
+          <LifeBuoy className="h-4 w-4 text-[#1877F2]" />
+          تذاكر الدعم والبلاغات ({tickets.length})
+        </h3>
+        <div className="mt-3 space-y-2.5">
+          {tickets.length === 0 ? (
+            <p className="text-xs text-[#65676B] dark:text-[#B0B3B8]">
+              لا توجد بلاغات أو اقتراحات حالياً.
+            </p>
+          ) : (
+            tickets.map((t) => (
+              <div
+                key={t.id}
+                className="rounded-xl border border-slate-200 p-3.5 dark:border-[#3A3B3C]"
+              >
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <div>
+                    <p className="text-sm font-bold text-[#1C1E21] dark:text-[#E4E6EB]">
+                      {t.subject}
+                    </p>
+                    <p className="text-xs text-[#65676B] dark:text-[#B0B3B8]">
+                      {t.authorName} ({t.authorEmail}) · {formatRelativeAr(t.createdAt)} ·{' '}
+                      <span
+                        className={
+                          t.status === 'resolved'
+                            ? 'font-semibold text-emerald-600'
+                            : 'font-semibold text-amber-600'
+                        }
+                      >
+                        {t.status === 'resolved' ? 'تم الحل' : 'مفتوحة'}
+                      </span>
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        updateSupportTicketStatus(
+                          t.id,
+                          t.status === 'resolved' ? 'open' : 'resolved'
+                        )
+                      }
+                      className="inline-flex min-h-[34px] items-center gap-1 rounded-lg border border-slate-300 px-2.5 text-xs font-semibold hover:bg-emerald-50 hover:text-emerald-700 dark:border-[#4E4F50]"
+                    >
+                      <CheckCircle2 className="h-3.5 w-3.5" />
+                      {t.status === 'resolved' ? 'إعادة فتح' : 'تم الحل'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const su = encodeURIComponent(`رد على: ${t.subject}`);
+                        openSafeExternal(`mailto:${t.authorEmail}?subject=${su}`);
+                      }}
+                      className="inline-flex min-h-[34px] items-center rounded-lg border border-slate-300 px-2.5 text-xs font-semibold hover:bg-black/5 dark:border-[#4E4F50]"
+                    >
+                      رد بالإيميل
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => deleteSupportTicket(t.id)}
+                      className="flex h-8 w-8 items-center justify-center rounded-lg text-red-600 hover:bg-red-50 dark:hover:bg-red-950/30"
+                      aria-label="حذف التذكرة"
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </button>
+                  </div>
+                </div>
+                <p className="mt-2 whitespace-pre-line text-sm text-[#1C1E21] dark:text-[#E4E6EB]">
+                  {t.body}
+                </p>
+              </div>
+            ))
+          )}
+        </div>
+        <p className="mt-3 text-[11px] text-[#65676B] dark:text-[#B0B3B8]">
+          {APP_CONFIG.COPYRIGHT_TEXT}
+        </p>
       </div>
     </div>
   );

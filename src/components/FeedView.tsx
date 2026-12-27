@@ -17,8 +17,11 @@ import {
   Pin,
   Send,
   Trash2,
+  Upload,
+  X,
 } from 'lucide-react';
 import { db, handleFirestoreError, OperationType } from '../lib/firebase';
+import { compressImageFile, isValidImageValue } from '../lib/imageUtils';
 import {
   addPostComment,
   createPost,
@@ -43,6 +46,7 @@ interface FeedViewProps {
   me: UserProfile;
   isAdmin: boolean;
   onMessageAuthor: (uid: string) => void;
+  onOpenProfile: (uid: string) => void;
 }
 
 const FEELINGS = ['', 'سعيد', 'متحمس', 'يفكر', 'ممتن', 'مستريح'];
@@ -154,7 +158,7 @@ function CommentsDrawer({
   );
 }
 
-export function FeedView({ me, isAdmin, onMessageAuthor }: FeedViewProps) {
+export function FeedView({ me, isAdmin, onMessageAuthor: _onMessageAuthor, onOpenProfile }: FeedViewProps) {
   const [announcements, setAnnouncements] = useState<Announcement[]>([]);
   const [posts, setPosts] = useState<Post[]>([]);
   const [loading, setLoading] = useState(true);
@@ -166,8 +170,10 @@ export function FeedView({ me, isAdmin, onMessageAuthor }: FeedViewProps) {
   const [feeling, setFeeling] = useState('');
   const [imageUrl, setImageUrl] = useState('');
   const [showImageInput, setShowImageInput] = useState(false);
+  const [compressing, setCompressing] = useState(false);
   const [posting, setPosting] = useState(false);
   const [composerError, setComposerError] = useState('');
+  const [composerNotice, setComposerNotice] = useState('');
 
   useEffect(() => {
     const annQuery = query(
@@ -238,26 +244,50 @@ export function FeedView({ me, isAdmin, onMessageAuthor }: FeedViewProps) {
     };
   }, [postKey, me.uid]);
 
+  const handlePickDeviceImage = async (file: File | null) => {
+    if (!file) return;
+    setComposerError('');
+    setComposerNotice('');
+    setCompressing(true);
+    try {
+      const dataUrl = await compressImageFile(file, {
+        maxWidth: 1080,
+        quality: 0.75,
+        maxDataUrlLength: 560_000,
+      });
+      setImageUrl(dataUrl);
+      setShowImageInput(false);
+    } catch (err) {
+      setComposerError(err instanceof Error ? err.message : 'تعذر ضغط الصورة.');
+    } finally {
+      setCompressing(false);
+    }
+  };
+
   const handlePublish = async (e: FormEvent) => {
     e.preventDefault();
     setComposerError('');
+    setComposerNotice('');
     if (!postText.trim()) return;
     if (me.isBanned) {
       setComposerError('حسابك موقوف مؤقتاً من قبل الإدارة.');
       return;
     }
-    if (imageUrl.trim() && !imageUrl.trim().startsWith('https://')) {
-      setComposerError('رابط الصورة يجب أن يبدأ بـ https://');
+    if (!isValidImageValue(imageUrl)) {
+      setComposerError('رابط الصورة يجب أن يبدأ بـ https:// أو اختر صورة من جهازك.');
       return;
     }
 
     setPosting(true);
     try {
-      await createPost(me, { text: postText, feeling, imageUrl });
+      const res = await createPost(me, { text: postText, feeling, imageUrl });
       setPostText('');
       setFeeling('');
       setImageUrl('');
       setShowImageInput(false);
+      if (res.queued) {
+        setComposerNotice('تم حفظ المنشور في طابور الأوفلاين وسيُنشر تلقائياً عند عودة الإنترنت.');
+      }
     } finally {
       setPosting(false);
     }
@@ -334,7 +364,7 @@ export function FeedView({ me, isAdmin, onMessageAuthor }: FeedViewProps) {
               <input
                 type="url"
                 dir="ltr"
-                value={imageUrl}
+                value={imageUrl.startsWith('data:image/') ? '' : imageUrl}
                 onChange={(e) => setImageUrl(e.target.value)}
                 placeholder="https://example.com/photo.jpg"
                 className="min-h-[40px] w-full rounded-xl border border-slate-300 bg-white px-3 text-left text-xs outline-none focus:border-[#1877F2] dark:border-[#4E4F50] dark:bg-[#3A3B3C]"
@@ -342,16 +372,51 @@ export function FeedView({ me, isAdmin, onMessageAuthor }: FeedViewProps) {
             </div>
           )}
 
+          {imageUrl && (
+            <div className="relative mt-3 overflow-hidden rounded-xl border border-slate-200 dark:border-[#3A3B3C]">
+              <img
+                src={imageUrl}
+                alt="معاينة الصورة"
+                className="max-h-60 w-full object-cover"
+              />
+              <button
+                type="button"
+                onClick={() => setImageUrl('')}
+                aria-label="إزالة الصورة"
+                className="absolute left-2 top-2 flex h-8 w-8 items-center justify-center rounded-full bg-black/65 text-white hover:bg-black/80"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+          )}
+
           {composerError && (
             <p className="mt-2 text-xs font-medium text-red-600 dark:text-red-400">{composerError}</p>
           )}
+          {composerNotice && (
+            <p className="mt-2 text-xs font-medium text-emerald-700 dark:text-emerald-300">{composerNotice}</p>
+          )}
 
           <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 pt-3 dark:border-[#3A3B3C]">
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <label className="inline-flex min-h-[38px] cursor-pointer items-center gap-1.5 rounded-lg bg-[#F0F2F5] px-3 text-xs font-semibold text-[#1C1E21] transition hover:bg-slate-200 dark:bg-[#3A3B3C] dark:text-[#E4E6EB]">
+                <Upload className="h-4 w-4 text-[#1877F2]" />
+                <span>{compressing ? 'جاري ضغط الصورة...' : 'اختر صورة من الجهاز'}</span>
+                <input
+                  type="file"
+                  accept="image/*"
+                  className="hidden"
+                  onChange={(e) => {
+                    const file = e.target.files?.[0] || null;
+                    e.target.value = '';
+                    void handlePickDeviceImage(file);
+                  }}
+                />
+              </label>
               <button
                 type="button"
                 onClick={() => setShowImageInput((v) => !v)}
-                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg px-3 text-xs font-semibold text-[#65676B] transition hover:bg-black/5 dark:text-[#B0B3B8] dark:hover:bg-white/10"
+                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg px-2.5 text-xs font-semibold text-[#65676B] transition hover:bg-black/5 dark:text-[#B0B3B8] dark:hover:bg-white/10"
               >
                 <ImageIcon className="h-4 w-4 text-emerald-600" />
                 رابط صورة
@@ -373,7 +438,7 @@ export function FeedView({ me, isAdmin, onMessageAuthor }: FeedViewProps) {
 
             <button
               type="submit"
-              disabled={!postText.trim() || posting}
+              disabled={!postText.trim() || posting || compressing}
               className="min-h-[40px] rounded-xl bg-[#1877F2] px-6 text-sm font-bold text-white transition hover:bg-[#166FE5] disabled:opacity-45"
             >
               {posting ? 'جاري النشر...' : 'نشر'}
@@ -417,19 +482,24 @@ export function FeedView({ me, isAdmin, onMessageAuthor }: FeedViewProps) {
             >
               <div className="flex items-start justify-between gap-3 px-4 pt-4">
                 <div className="flex items-center gap-3">
-                  <Avatar
-                    name={post.authorName}
-                    src={post.authorPhoto}
-                    size="md"
-                    isAdmin={post.authorRole === 'admin'}
-                  />
+                  <button
+                    type="button"
+                    onClick={() => onOpenProfile(post.authorId)}
+                    aria-label={`عرض ملف ${post.authorName}`}
+                    className="shrink-0"
+                  >
+                    <Avatar
+                      name={post.authorName}
+                      src={post.authorPhoto}
+                      size="md"
+                      isAdmin={post.authorRole === 'admin'}
+                    />
+                  </button>
                   <div>
                     <div className="flex flex-wrap items-center gap-1.5 text-sm">
                       <button
                         type="button"
-                        onClick={() => {
-                          if (post.authorId !== me.uid) onMessageAuthor(post.authorId);
-                        }}
+                        onClick={() => onOpenProfile(post.authorId)}
                         className="font-bold text-[#1C1E21] hover:underline dark:text-[#E4E6EB]"
                       >
                         {post.authorName}
@@ -490,7 +560,7 @@ export function FeedView({ me, isAdmin, onMessageAuthor }: FeedViewProps) {
                 {post.text}
               </p>
 
-              {post.imageUrl && post.imageUrl.startsWith('https://') && (
+              {post.imageUrl && (post.imageUrl.startsWith('https://') || post.imageUrl.startsWith('data:image/')) && (
                 <div className="mt-3 bg-black/5 dark:bg-black/30">
                   <img
                     src={post.imageUrl}

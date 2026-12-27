@@ -6,6 +6,7 @@ interface AvatarProps {
   src?: string | null;
   size?: 'xs' | 'sm' | 'md' | 'lg' | 'xl';
   isAdmin?: boolean;
+  online?: boolean;
 }
 
 const SIZE_CLASS: Record<NonNullable<AvatarProps['size']>, string> = {
@@ -38,9 +39,10 @@ function getInitials(name: string): string {
   return `${parts[0].slice(0, 1)}${parts[1].slice(0, 1)}`.toUpperCase();
 }
 
-export function Avatar({ name, src, size = 'md', isAdmin }: AvatarProps) {
+export function Avatar({ name, src, size = 'md', isAdmin, online }: AvatarProps) {
   const [failed, setFailed] = useState(false);
-  const validSrc = src && src.startsWith('https://') && !failed ? src : '';
+  const validSrc =
+    src && (src.startsWith('https://') || src.startsWith('data:image/')) && !failed ? src : '';
 
   return (
     <div className="relative inline-flex shrink-0">
@@ -59,6 +61,12 @@ export function Avatar({ name, src, size = 'md', isAdmin }: AvatarProps) {
         >
           {getInitials(name)}
         </div>
+      )}
+      {online && (
+        <span
+          title="متصل الآن"
+          className="absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full bg-emerald-500 ring-2 ring-white dark:ring-[#242526]"
+        />
       )}
       {isAdmin && (
         <span

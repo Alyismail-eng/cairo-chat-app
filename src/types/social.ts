@@ -1,4 +1,5 @@
 import { Timestamp } from 'firebase/firestore';
+import { APP_CONFIG } from '../config/appConfig';
 
 export type UserRole = 'user' | 'admin';
 
@@ -7,6 +8,8 @@ export const LIMITS = {
   NAME_MAX: 60,
   BIO_MAX: 240,
   URL_MAX: 500,
+  IMAGE_DATA_MAX: 600_000,
+  AVATAR_DATA_MAX: 150_000,
   EMAIL_MAX: 180,
   ANNOUNCEMENT_TITLE_MAX: 120,
   ANNOUNCEMENT_BODY_MAX: 600,
@@ -16,10 +19,12 @@ export const LIMITS = {
   MESSAGE_TEXT_MAX: 1500,
   CONV_TITLE_MAX: 60,
   LAST_MSG_MAX: 200,
+  TICKET_SUBJECT_MAX: 120,
+  TICKET_BODY_MAX: 1500,
 } as const;
 
-export const BOOTSTRAP_ADMIN_EMAIL = 'aspicy27@gmail.com';
-export const FIREBASE_PROJECT_ID = 'cairo-chat-app';
+export const BOOTSTRAP_ADMIN_EMAIL = APP_CONFIG.ADMIN_EMAIL;
+export const FIREBASE_PROJECT_ID = APP_CONFIG.DEFAULT_FIREBASE_PROJECT_ID;
 
 export interface UserProfile {
   uid: string;
@@ -106,7 +111,45 @@ export interface DirectMessage {
   createdAt?: Timestamp | null;
 }
 
-export type AppTab = 'feed' | 'chat' | 'offline' | 'members' | 'admin';
+export type FriendRequestStatus = 'pending' | 'accepted' | 'rejected';
+
+export interface FriendRequest {
+  id: string;
+  fromUid: string;
+  fromName: string;
+  fromPhoto: string;
+  toUid: string;
+  toName: string;
+  toPhoto: string;
+  participantIds: string[];
+  status: FriendRequestStatus;
+  createdAt?: Timestamp | null;
+  updatedAt?: Timestamp | null;
+}
+
+export interface Friendship {
+  id: string;
+  participantIds: string[];
+  createdAt?: Timestamp | null;
+}
+
+export type SupportTicketCategory = 'technical' | 'report' | 'suggestion' | 'inquiry';
+export type SupportTicketStatus = 'open' | 'resolved';
+
+export interface SupportTicket {
+  id: string;
+  authorId: string;
+  authorName: string;
+  authorEmail: string;
+  category: SupportTicketCategory;
+  subject: string;
+  body: string;
+  status: SupportTicketStatus;
+  createdAt?: Timestamp | null;
+  updatedAt?: Timestamp | null;
+}
+
+export type AppTab = 'feed' | 'friends' | 'chat' | 'offline' | 'profile' | 'support' | 'admin';
 
 export function formatRelativeAr(ts?: Timestamp | null): string {
   if (!ts) return 'الآن';
@@ -125,4 +168,9 @@ export function formatRelativeAr(ts?: Timestamp | null): string {
 export function tsMillis(ts?: Timestamp | null): number {
   if (!ts || typeof ts.toMillis !== 'function') return Date.now();
   return ts.toMillis();
+}
+
+export function isUserOnline(lastSeenAt?: Timestamp | null): boolean {
+  if (!lastSeenAt || typeof lastSeenAt.toMillis !== 'function') return false;
+  return Date.now() - lastSeenAt.toMillis() <= APP_CONFIG.ONLINE_WINDOW_MS;
 }

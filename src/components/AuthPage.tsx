@@ -399,7 +399,7 @@ export function AuthPage({ onOpenOffline, dark, onToggleDark }: AuthPageProps) {
       </main>
 
       <footer className="mx-auto w-full max-w-5xl py-3 text-center text-xs text-[#65676B] dark:text-[#B0B3B8]">
-        واصل · تطبيق تواصل اجتماعي وشات فوري · مربوط بـ Firebase
+        © 2026 واصل — تطوير وإدارة: Ali Ismail
       </footer>
     </div>
   );

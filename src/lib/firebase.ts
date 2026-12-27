@@ -126,6 +126,17 @@ export function sanitizeHttpsUrl(raw?: string | null): string {
   return trimmed.slice(0, LIMITS.URL_MAX);
 }
 
+export function sanitizeImageValue(
+  raw?: string | null,
+  maxDataLen: number = LIMITS.IMAGE_DATA_MAX
+): string {
+  const trimmed = (raw || '').trim();
+  if (!trimmed) return '';
+  if (trimmed.startsWith('https://')) return trimmed.slice(0, LIMITS.URL_MAX);
+  if (trimmed.startsWith('data:image/') && trimmed.length <= maxDataLen) return trimmed;
+  return '';
+}
+
 export function sanitizeText(raw: string, max: number): string {
   return raw.trim().slice(0, max);
 }
