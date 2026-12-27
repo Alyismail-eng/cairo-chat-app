@@ -7,7 +7,7 @@ import {
   signInWithPopup,
   updateProfile,
 } from 'firebase/auth';
-import { AlertCircle, CheckCircle2, Eye, EyeOff, Lock, Mail, User, WifiOff } from 'lucide-react';
+import { AlertCircle, CheckCircle2, Eye, EyeOff, Loader2, Lock, Mail, User, WifiOff, X } from 'lucide-react';
 import { auth, FIREBASE_CONFIG_PROJECT_ID, googleProvider } from '../lib/firebase';
 import { LIMITS } from '../types/social';
 
@@ -59,6 +59,53 @@ export function AuthPage({ onOpenOffline, dark, onToggleDark }: AuthPageProps) {
   const [successMsg, setSuccessMsg] = useState('');
   const [showConsoleLink, setShowConsoleLink] = useState(false);
 
+  // Quick password reset modal state
+  const [resetModalOpen, setResetModalOpen] = useState(false);
+  const [resetEmail, setResetEmail] = useState('');
+  const [resetBusy, setResetBusy] = useState(false);
+  const [resetError, setResetError] = useState('');
+  const [resetSuccess, setResetSuccess] = useState('');
+
+  const openResetModal = () => {
+    setResetEmail(email.trim());
+    setResetError('');
+    setResetSuccess('');
+    setResetModalOpen(true);
+  };
+
+  const handleSendReset = async (e: FormEvent) => {
+    e.preventDefault();
+    setResetError('');
+    setResetSuccess('');
+    const targetEmail = resetEmail.trim();
+    if (!targetEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(targetEmail)) {
+      setResetError('أدخل بريداً إلكترونياً صحيحاً أولاً.');
+      return;
+    }
+    setResetBusy(true);
+    try {
+      await sendPasswordResetEmail(auth, targetEmail);
+      setEmail(targetEmail);
+      setResetSuccess('تم إرسال رابط إعادة التعيين إلى بريدك — راجع Inbox وSpam');
+      setSuccessMsg('تم إرسال رابط إعادة التعيين إلى بريدك — راجع Inbox وSpam');
+    } catch (err) {
+      const code = (err as { code?: string })?.code || '';
+      if (code === 'auth/user-not-found') {
+        setResetError('لا يوجد حساب مسجل بهذا البريد الإلكتروني.');
+      } else if (code === 'auth/invalid-email') {
+        setResetError('صيغة البريد الإلكتروني غير صحيحة.');
+      } else if (code === 'auth/too-many-requests') {
+        setResetError('تم إرسال محاولات كثيرة متتالية، انتظر قليلاً ثم أعد المحاولة.');
+      } else if (code === 'auth/network-request-failed') {
+        setResetError('تعذر الاتصال بالإنترنت. تحقق من الشبكة وحاول مجدداً.');
+      } else {
+        setResetError('تعذر إرسال رابط إعادة التعيين. تأكد من البريد وحاول مرة أخرى.');
+      }
+    } finally {
+      setResetBusy(false);
+    }
+  };
+
   const handleGoogle = async () => {
     setErrorMsg('');
     setSuccessMsg('');
@@ -90,7 +137,7 @@ export function AuthPage({ onOpenOffline, dark, onToggleDark }: AuthPageProps) {
     try {
       if (mode === 'reset') {
         await sendPasswordResetEmail(auth, cleanEmail);
-        setSuccessMsg('تم إرسال رابط إعادة تعيين كلمة المرور إلى بريدك الإلكتروني.');
+        setSuccessMsg('تم إرسال رابط إعادة التعيين إلى بريدك — راجع Inbox وSpam');
       } else if (mode === 'login') {
         if (!password) {
           setErrorMsg('اكتب كلمة المرور.');
@@ -370,14 +417,10 @@ export function AuthPage({ onOpenOffline, dark, onToggleDark }: AuthPageProps) {
             {mode === 'login' ? (
               <button
                 type="button"
-                onClick={() => {
-                  setMode('reset');
-                  setErrorMsg('');
-                  setSuccessMsg('');
-                }}
+                onClick={openResetModal}
                 className="font-semibold text-[#1877F2] hover:underline dark:text-[#2D88FF]"
               >
-                هل نسيت كلمة المرور؟
+                نسيت كلمة المرور؟
               </button>
             ) : mode === 'reset' ? (
               <button
@@ -397,6 +440,90 @@ export function AuthPage({ onOpenOffline, dark, onToggleDark }: AuthPageProps) {
           </div>
         </section>
       </main>
+
+      {resetModalOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-[2px]"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="reset-modal-title"
+          onClick={() => !resetBusy && setResetModalOpen(false)}
+        >
+          <div
+            className="w-full max-w-sm rounded-2xl border border-slate-200 bg-white p-5 shadow-xl dark:border-[#3A3B3C] dark:bg-[#242526]"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between gap-2">
+              <h2
+                id="reset-modal-title"
+                className="font-display text-base font-bold text-[#1C1E21] dark:text-[#E4E6EB]"
+              >
+                إعادة تعيين كلمة المرور
+              </h2>
+              <button
+                type="button"
+                disabled={resetBusy}
+                onClick={() => setResetModalOpen(false)}
+                aria-label="إغلاق"
+                className="flex h-8 w-8 items-center justify-center rounded-full text-[#65676B] hover:bg-black/5 dark:hover:bg-white/10"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <p className="mt-1.5 text-xs leading-relaxed text-[#65676B] dark:text-[#B0B3B8]">
+              أدخل بريدك الإلكتروني المسجل وسنرسل لك رابطاً آمناً لتغيير كلمة المرور.
+            </p>
+            <form onSubmit={handleSendReset} className="mt-4 space-y-3">
+              <div className="relative">
+                <Mail className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#65676B]" />
+                <input
+                  type="email"
+                  required
+                  autoFocus
+                  dir="ltr"
+                  value={resetEmail}
+                  onChange={(e) => setResetEmail(e.target.value)}
+                  placeholder="name@example.com"
+                  className="min-h-[44px] w-full rounded-xl border border-slate-300 bg-white pr-10 pl-3 text-left text-sm text-[#1C1E21] outline-none focus:border-[#1877F2] focus:ring-2 focus:ring-[#1877F2]/20 dark:border-[#4E4F50] dark:bg-[#3A3B3C] dark:text-[#E4E6EB]"
+                />
+              </div>
+
+              {resetError && (
+                <div className="flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 p-2.5 text-xs leading-relaxed text-red-800 dark:border-red-900/50 dark:bg-red-950/40 dark:text-red-200">
+                  <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+                  <p>{resetError}</p>
+                </div>
+              )}
+
+              {resetSuccess && (
+                <div className="flex items-start gap-2 rounded-xl border border-emerald-200 bg-emerald-50 p-2.5 text-xs leading-relaxed text-emerald-800 dark:border-emerald-900/50 dark:bg-emerald-950/40 dark:text-emerald-200">
+                  <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" />
+                  <p>{resetSuccess}</p>
+                </div>
+              )}
+
+              <div className="flex gap-2">
+                <button
+                  type="submit"
+                  disabled={resetBusy}
+                  className="flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-xl bg-[#1877F2] px-4 text-xs font-bold text-white hover:bg-[#166FE5] disabled:opacity-60"
+                >
+                  {resetBusy && <Loader2 className="h-4 w-4 animate-spin" />}
+                  {resetBusy ? 'جاري الإرسال...' : 'إرسال رابط إعادة التعيين'}
+                </button>
+                <button
+                  type="button"
+                  disabled={resetBusy}
+                  onClick={() => setResetModalOpen(false)}
+                  className="min-h-[44px] rounded-xl border border-slate-300 px-4 text-xs font-semibold text-[#1C1E21] hover:bg-slate-50 dark:border-[#4E4F50] dark:text-[#E4E6EB] dark:hover:bg-[#3A3B3C]"
+                >
+                  إغلاق
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
 
       <footer className="mx-auto w-full max-w-5xl py-3 text-center text-xs text-[#65676B] dark:text-[#B0B3B8]">
         © 2026 واصل — تطوير وإدارة: Ali Ismail

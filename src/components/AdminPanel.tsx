@@ -7,11 +7,15 @@ import {
   query,
   where,
 } from 'firebase/firestore';
+import { sendPasswordResetEmail } from 'firebase/auth';
 import {
+  AlertCircle,
   Ban,
   CheckCircle2,
   ExternalLink,
+  KeyRound,
   LifeBuoy,
+  Loader2,
   Megaphone,
   Pin,
   ShieldCheck,
@@ -19,6 +23,7 @@ import {
 } from 'lucide-react';
 import { APP_CONFIG, openSafeExternal } from '../config/appConfig';
 import {
+  auth,
   db,
   FIREBASE_CONFIG_PROJECT_ID,
   FIRESTORE_DATABASE_ID,
@@ -62,6 +67,63 @@ export function AdminPanel({ me, members }: AdminPanelProps) {
   const [annTitle, setAnnTitle] = useState('');
   const [annBody, setAnnBody] = useState('');
   const [publishing, setPublishing] = useState(false);
+
+  // Per-user password reset state (admin only)
+  const [resettingUid, setResettingUid] = useState<string | null>(null);
+  const [resetCooldowns, setResetCooldowns] = useState<Record<string, number>>({});
+  const [nowSec, setNowSec] = useState<number>(() => Math.floor(Date.now() / 1000));
+  const [resetFeedback, setResetFeedback] = useState<{
+    type: 'success' | 'error';
+    text: string;
+  } | null>(null);
+
+  useEffect(() => {
+    const hasActive = Object.values(resetCooldowns).some((until) => until > nowSec);
+    if (!hasActive) return;
+    const t = window.setInterval(() => setNowSec(Math.floor(Date.now() / 1000)), 1000);
+    return () => window.clearInterval(t);
+  }, [resetCooldowns, nowSec]);
+
+  const handleAdminSendReset = async (uid: string, displayName: string, email: string) => {
+    const cleanEmail = email.trim();
+    if (!cleanEmail || cleanEmail === '—' || !cleanEmail.includes('@')) {
+      setResetFeedback({
+        type: 'error',
+        text: `لا يوجد بريد إلكتروني مسجل للعضو ${displayName}.`,
+      });
+      return;
+    }
+    const now = Math.floor(Date.now() / 1000);
+    if ((resetCooldowns[uid] || 0) > now || resettingUid === uid) return;
+
+    setResetFeedback(null);
+    setResettingUid(uid);
+    try {
+      await sendPasswordResetEmail(auth, cleanEmail);
+      const until = Math.floor(Date.now() / 1000) + 30;
+      setNowSec(Math.floor(Date.now() / 1000));
+      setResetCooldowns((prev) => ({ ...prev, [uid]: until }));
+      setResetFeedback({
+        type: 'success',
+        text: `تم إرسال رابط إعادة التعيين إلى ${cleanEmail} (${displayName}) — راجع Inbox وSpam.`,
+      });
+    } catch (err) {
+      const code = (err as { code?: string })?.code || '';
+      const msg =
+        code === 'auth/user-not-found'
+          ? `الحساب غير موجود في Firebase Auth للبريد ${cleanEmail}.`
+          : code === 'auth/invalid-email'
+            ? `صيغة البريد غير صحيحة: ${cleanEmail}.`
+            : code === 'auth/too-many-requests'
+              ? 'تم تجاوز حد الإرسال مؤقتاً، انتظر قليلاً ثم أعد المحاولة.'
+              : code === 'auth/network-request-failed'
+                ? 'تعذر الاتصال بالإنترنت. تحقق من الشبكة.'
+                : `فشل إرسال رابط إعادة التعيين إلى ${cleanEmail}.`;
+      setResetFeedback({ type: 'error', text: msg });
+    } finally {
+      setResettingUid(null);
+    }
+  };
 
   useEffect(() => {
     const unsubPriv = onSnapshot(
@@ -267,8 +329,24 @@ export function AdminPanel({ me, members }: AdminPanelProps) {
         <h3 className="font-display text-base font-bold text-[#1C1E21] dark:text-[#E4E6EB]">
           إدارة الأعضاء
         </h3>
+        {resetFeedback && (
+          <div
+            className={`mt-3 flex items-start gap-2 rounded-xl border p-3 text-xs leading-relaxed ${
+              resetFeedback.type === 'success'
+                ? 'border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-900/50 dark:bg-emerald-950/40 dark:text-emerald-200'
+                : 'border-red-200 bg-red-50 text-red-800 dark:border-red-900/50 dark:bg-red-950/40 dark:text-red-200'
+            }`}
+          >
+            {resetFeedback.type === 'success' ? (
+              <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" />
+            ) : (
+              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+            )}
+            <p>{resetFeedback.text}</p>
+          </div>
+        )}
         <div className="mt-3 overflow-x-auto">
-          <table className="w-full min-w-[540px] text-right text-sm">
+          <table className="w-full min-w-[660px] text-right text-sm">
             <thead>
               <tr className="border-b border-slate-200 text-xs text-[#65676B] dark:border-[#3A3B3C] dark:text-[#B0B3B8]">
                 <th className="py-2 font-semibold">العضو</th>
@@ -312,28 +390,56 @@ export function AdminPanel({ me, members }: AdminPanelProps) {
                       )}
                     </td>
                     <td className="py-2.5">
-                      {!isSelf ? (
-                        <div className="flex items-center gap-1.5">
-                          <button
-                            type="button"
-                            onClick={() => setUserBanned(m.uid, !m.isBanned)}
-                            className="inline-flex min-h-[34px] items-center gap-1 rounded-lg border border-slate-300 px-2.5 text-xs font-semibold hover:bg-red-50 hover:text-red-600 dark:border-[#4E4F50] dark:hover:bg-red-950/30"
-                          >
-                            <Ban className="h-3.5 w-3.5" />
-                            {m.isBanned ? 'فك الإيقاف' : 'إيقاف'}
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setUserRole(m.uid, m.role === 'admin' ? 'user' : 'admin')}
-                            className="inline-flex min-h-[34px] items-center gap-1 rounded-lg border border-slate-300 px-2.5 text-xs font-semibold hover:bg-[#1877F2]/10 hover:text-[#1877F2] dark:border-[#4E4F50]"
-                          >
-                            <ShieldCheck className="h-3.5 w-3.5" />
-                            {m.role === 'admin' ? 'سحب الإشراف' : 'ترقية أدمن'}
-                          </button>
-                        </div>
-                      ) : (
-                        <span className="text-xs text-[#65676B]">حسابك</span>
-                      )}
+                      {(() => {
+                        const hasEmail = Boolean(email && email !== '—' && email.includes('@'));
+                        const remaining = Math.max(0, (resetCooldowns[m.uid] || 0) - nowSec);
+                        const isSendingReset = resettingUid === m.uid;
+                        return (
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <button
+                              type="button"
+                              disabled={!hasEmail || isSendingReset || remaining > 0}
+                              onClick={() => handleAdminSendReset(m.uid, m.displayName, email)}
+                              className="inline-flex min-h-[34px] items-center gap-1 rounded-lg border border-blue-300 bg-blue-50/60 px-2.5 text-xs font-semibold text-[#1877F2] transition hover:bg-blue-100 disabled:cursor-not-allowed disabled:opacity-55 dark:border-blue-800 dark:bg-blue-950/30 dark:text-[#2D88FF]"
+                            >
+                              {isSendingReset ? (
+                                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                              ) : (
+                                <KeyRound className="h-3.5 w-3.5" />
+                              )}
+                              {isSendingReset
+                                ? 'جاري الإرسال...'
+                                : remaining > 0
+                                  ? `إعادة بعد ${remaining}ث`
+                                  : 'إرسال رابط Reset'}
+                            </button>
+                            {!isSelf ? (
+                              <>
+                                <button
+                                  type="button"
+                                  onClick={() => setUserBanned(m.uid, !m.isBanned)}
+                                  className="inline-flex min-h-[34px] items-center gap-1 rounded-lg border border-slate-300 px-2.5 text-xs font-semibold hover:bg-red-50 hover:text-red-600 dark:border-[#4E4F50] dark:hover:bg-red-950/30"
+                                >
+                                  <Ban className="h-3.5 w-3.5" />
+                                  {m.isBanned ? 'فك الإيقاف' : 'إيقاف'}
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setUserRole(m.uid, m.role === 'admin' ? 'user' : 'admin')
+                                  }
+                                  className="inline-flex min-h-[34px] items-center gap-1 rounded-lg border border-slate-300 px-2.5 text-xs font-semibold hover:bg-[#1877F2]/10 hover:text-[#1877F2] dark:border-[#4E4F50]"
+                                >
+                                  <ShieldCheck className="h-3.5 w-3.5" />
+                                  {m.role === 'admin' ? 'سحب الإشراف' : 'ترقية أدمن'}
+                                </button>
+                              </>
+                            ) : (
+                              <span className="px-1 text-xs text-[#65676B]">حسابك</span>
+                            )}
+                          </div>
+                        );
+                      })()}
                     </td>
                   </tr>
                 );
