@@ -1,7 +1,19 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <rect width="512" height="512" rx="112" fill="#1877F2"/>
-  <path d="M132 184c0-26.5 21.5-48 48-48h152c26.5 0 48 21.5 48 48v104c0 26.5-21.5 48-48 48H238l-66 52c-7.9 6.2-19.5.6-19.5-9.4V336H180c-26.5 0-48-21.5-48-48V184z" fill="#FFFFFF"/>
-  <circle cx="204" cy="236" r="18" fill="#1877F2"/>
-  <circle cx="256" cy="236" r="18" fill="#1877F2"/>
-  <circle cx="308" cy="236" r="18" fill="#1877F2"/>
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0B66FF"/>
+      <stop offset="55%" stop-color="#1877F2"/>
+      <stop offset="100%" stop-color="#06D6F9"/>
+    </linearGradient>
+    <linearGradient id="wave" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0B66FF"/>
+      <stop offset="50%" stop-color="#0EA5E9"/>
+      <stop offset="100%" stop-color="#00D2FF"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" fill="url(#bg)"/>
+  <path d="M126 170c0-32 26-58 58-58h154c32 0 58 26 58 58v152c0 32-26 58-58 58H198l-76 44c-10 6-22-4-17-15l21-47V170z" fill="#FFFFFF"/>
+  <path d="M196 172c64 0 116 52 116 116h-28c0-48.6-39.4-88-88-88v-28z" fill="url(#wave)"/>
+  <path d="M196 218c38.7 0 70 31.3 70 70h-28c0-23.2-18.8-42-42-42v-28z" fill="url(#wave)"/>
+  <circle cx="204" cy="280" r="18" fill="url(#wave)"/>
 </svg>

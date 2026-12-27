@@ -17,7 +17,15 @@ export default defineConfig(() => {
       tailwindcss(),
       VitePWA({
         registerType: 'autoUpdate',
-        includeAssets: ['icon.svg', 'apple-touch-icon.png', 'pwa-192x192.png', 'pwa-512x512.png', 'pwa-maskable-512x512.png'],
+        includeAssets: [
+          'icon.svg',
+          'favicon.ico',
+          'favicon-32x32.png',
+          'apple-touch-icon.png',
+          'icon-192.png',
+          'icon-512.png',
+          'icon-maskable-512.png',
+        ],
         manifest: {
           id: normalizedBase,
           name: 'واصل — شات ومجتمع اجتماعي',
@@ -32,19 +40,19 @@ export default defineConfig(() => {
           scope: normalizedBase,
           icons: [
             {
-              src: withBase('pwa-192x192.png'),
+              src: withBase('icon-192.png?v=4'),
               sizes: '192x192',
               type: 'image/png',
               purpose: 'any',
             },
             {
-              src: withBase('pwa-512x512.png'),
+              src: withBase('icon-512.png?v=4'),
               sizes: '512x512',
               type: 'image/png',
               purpose: 'any',
             },
             {
-              src: withBase('pwa-maskable-512x512.png'),
+              src: withBase('icon-maskable-512.png?v=4'),
               sizes: '512x512',
               type: 'image/png',
               purpose: 'maskable',
