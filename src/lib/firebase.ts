@@ -1,3 +1,4 @@
+import { Analytics, getAnalytics, isSupported as isAnalyticsSupported } from 'firebase/analytics';
 import { initializeApp } from 'firebase/app';
 import { getAuth, GoogleAuthProvider } from 'firebase/auth';
 import {
@@ -9,8 +10,21 @@ import {
   persistentLocalCache,
   persistentMultipleTabManager,
 } from 'firebase/firestore';
-import firebaseConfig from '../../firebase-applet-config.json';
 import { LIMITS } from '../types/social';
+
+export const firebaseConfig = {
+  apiKey: import.meta.env.VITE_FIREBASE_API_KEY || 'AIzaSyAC0w4QiirDEBozkPt1K8qgQBTCsgO-2qk',
+  authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN || 'cairo-chat-app.firebaseapp.com',
+  projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID || 'cairo-chat-app',
+  storageBucket: import.meta.env.VITE_FIREBASE_STORAGE_BUCKET || 'cairo-chat-app.firebasestorage.app',
+  messagingSenderId: import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID || '447871793842',
+  appId: import.meta.env.VITE_FIREBASE_APP_ID || '1:447871793842:web:c86c7fbb0aebe5a25aa7ab',
+  measurementId: import.meta.env.VITE_FIREBASE_MEASUREMENT_ID || 'G-5Q9QEWR1X9',
+};
+
+const envDatabaseId = (import.meta.env.VITE_FIREBASE_DATABASE_ID || '').trim();
+export const FIRESTORE_DATABASE_ID = envDatabaseId || '(default)';
+export const FIREBASE_CONFIG_PROJECT_ID = firebaseConfig.projectId;
 
 export const app = initializeApp(firebaseConfig);
 export const auth = getAuth(app);
@@ -19,22 +33,39 @@ googleProvider.setCustomParameters({ prompt: 'select_account' });
 
 let dbInstance: Firestore;
 try {
-  dbInstance = initializeFirestore(
-    app,
-    {
-      localCache: persistentLocalCache({
-        tabManager: persistentMultipleTabManager(),
-      }),
-    },
-    firebaseConfig.firestoreDatabaseId
-  );
+  const cacheSettings = {
+    localCache: persistentLocalCache({
+      tabManager: persistentMultipleTabManager(),
+    }),
+  };
+  dbInstance =
+    FIRESTORE_DATABASE_ID !== '(default)'
+      ? initializeFirestore(app, cacheSettings, FIRESTORE_DATABASE_ID)
+      : initializeFirestore(app, cacheSettings);
 } catch {
-  dbInstance = getFirestore(app, firebaseConfig.firestoreDatabaseId);
+  dbInstance =
+    FIRESTORE_DATABASE_ID !== '(default)'
+      ? getFirestore(app, FIRESTORE_DATABASE_ID)
+      : getFirestore(app);
 }
 export const db = dbInstance;
 
-export const FIRESTORE_DATABASE_ID = firebaseConfig.firestoreDatabaseId;
-export const FIREBASE_CONFIG_PROJECT_ID = firebaseConfig.projectId;
+// Initialize Analytics safely (never crashes on GitHub Pages, ad-blockers, or offline mode)
+export let analytics: Analytics | null = null;
+if (typeof window !== 'undefined' && firebaseConfig.measurementId) {
+  void isAnalyticsSupported()
+    .then((supported) => {
+      if (!supported) return;
+      try {
+        analytics = getAnalytics(app);
+      } catch {
+        analytics = null;
+      }
+    })
+    .catch(() => {
+      analytics = null;
+    });
+}
 
 export enum OperationType {
   CREATE = 'create',

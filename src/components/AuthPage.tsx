@@ -8,7 +8,7 @@ import {
   updateProfile,
 } from 'firebase/auth';
 import { AlertCircle, CheckCircle2, Eye, EyeOff, Lock, Mail, User, WifiOff } from 'lucide-react';
-import { auth, googleProvider } from '../lib/firebase';
+import { auth, FIREBASE_CONFIG_PROJECT_ID, googleProvider } from '../lib/firebase';
 import { LIMITS } from '../types/social';
 
 interface AuthPageProps {
@@ -332,7 +332,7 @@ export function AuthPage({ onOpenOffline, dark, onToggleDark }: AuthPageProps) {
                   <p>{errorMsg}</p>
                   {showConsoleLink && (
                     <a
-                      href="https://console.firebase.google.com/project/silicon-adviser-33zd3/authentication/providers"
+                      href={`https://console.firebase.google.com/project/${FIREBASE_CONFIG_PROJECT_ID}/authentication/providers`}
                       target="_blank"
                       rel="noreferrer"
                       className="mt-1 inline-block font-semibold underline"

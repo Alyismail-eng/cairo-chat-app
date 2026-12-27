@@ -19,7 +19,7 @@ export const LIMITS = {
 } as const;
 
 export const BOOTSTRAP_ADMIN_EMAIL = 'aspicy27@gmail.com';
-export const FIREBASE_PROJECT_ID = 'silicon-adviser-33zd3';
+export const FIREBASE_PROJECT_ID = 'cairo-chat-app';
 
 export interface UserProfile {
   uid: string;
