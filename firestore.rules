@@ -65,7 +65,7 @@ service cloud.firestore {
       return isSignedIn() && (
         isAdmin()
         || !exists(/databases/$(database)/documents/users/$(request.auth.uid))
-        || get(/databases/$(database)/documents/users/$(request.auth.uid)).data.isBanned == false
+        || get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('isBanned', false) == false
       );
     }
 
@@ -73,7 +73,7 @@ service cloud.firestore {
       return exists(/databases/$(database)/documents/admins/$(targetUid))
         || (exists(/databases/$(database)/documents/users/$(targetUid))
           && (
-            get(/databases/$(database)/documents/users/$(targetUid)).data.role == 'admin'
+            get(/databases/$(database)/documents/users/$(targetUid)).data.get('role', 'user') == 'admin'
             || get(/databases/$(database)/documents/users/$(targetUid)).data.get('isAdmin', false) == true
           ));
     }
@@ -456,7 +456,9 @@ service cloud.firestore {
 
     // ---------- /conversations/{convId} ----------
     match /conversations/{convId} {
-      allow get: if isValidId(convId) && isSignedIn() && (request.auth.uid in existing().participantIds || isAdmin());
+      allow get: if isValidId(convId)
+        && isSignedIn()
+        && (resource == null || request.auth.uid in resource.data.participantIds || isAdmin());
       allow list: if isSignedIn() && (request.auth.uid in existing().participantIds || isAdmin());
       allow create: if isValidId(convId)
         && isNotBanned()
@@ -468,18 +470,14 @@ service cloud.firestore {
         && incoming().lastMessageAt == request.time;
       allow update: if isValidId(convId)
         && isSignedIn()
-        && isValidConversation(incoming())
-        && incoming().createdBy == existing().createdBy
-        && incoming().createdAt == existing().createdAt
-        && incoming().type == existing().type
         && (
-          isAdmin()
+          (isAdmin() && isValidConversation(incoming()))
           || (isNotBanned()
             && request.auth.uid in existing().participantIds
-            && (existing().type != 'dm' || !isDmToAdmin(existing().participantIds))
-            && incoming().participantIds == existing().participantIds
-            && incoming().lastMessageAt == request.time
+            && (existing().get('type', 'dm') != 'dm' || !isDmToAdmin(existing().participantIds))
+            && incoming().lastMessage is string && incoming().lastMessage.size() <= 200
             && incoming().lastSenderId == request.auth.uid
+            && incoming().lastMessageAt == request.time
             && incoming().diff(existing()).affectedKeys().hasOnly(['lastMessage', 'lastSenderId', 'lastMessageAt']))
         );
       allow delete: if isValidId(convId) && isAdmin();
@@ -488,18 +486,27 @@ service cloud.firestore {
         allow get: if isValidId(convId)
           && isValidId(msgId)
           && isSignedIn()
-          && (request.auth.uid in get(/databases/$(database)/documents/conversations/$(convId)).data.participantIds || isAdmin());
+          && (
+            isAdmin()
+            || (exists(/databases/$(database)/documents/conversations/$(convId))
+              && request.auth.uid in get(/databases/$(database)/documents/conversations/$(convId)).data.participantIds)
+          );
         allow list: if isSignedIn()
-          && (request.auth.uid in get(/databases/$(database)/documents/conversations/$(convId)).data.participantIds || isAdmin());
+          && (
+            isAdmin()
+            || (exists(/databases/$(database)/documents/conversations/$(convId))
+              && request.auth.uid in get(/databases/$(database)/documents/conversations/$(convId)).data.participantIds)
+          );
         allow create: if isValidId(convId)
           && isValidId(msgId)
           && isNotBanned()
           && isValidDirectMessage(incoming())
           && incoming().senderId == request.auth.uid
           && incoming().createdAt == request.time
+          && exists(/databases/$(database)/documents/conversations/$(convId))
           && (request.auth.uid in get(/databases/$(database)/documents/conversations/$(convId)).data.participantIds)
           && (
-            get(/databases/$(database)/documents/conversations/$(convId)).data.type != 'dm'
+            get(/databases/$(database)/documents/conversations/$(convId)).data.get('type', 'dm') != 'dm'
             || !isDmToAdmin(get(/databases/$(database)/documents/conversations/$(convId)).data.participantIds)
           );
         allow update: if false;

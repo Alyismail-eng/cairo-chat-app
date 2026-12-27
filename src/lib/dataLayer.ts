@@ -378,9 +378,9 @@ export async function sendLoungeMessage(
   if (!text) return {};
   const clean = {
     senderId: sender.uid,
-    senderName: sanitizeText(sender.displayName, LIMITS.NAME_MAX),
+    senderName: sanitizeText(sender.displayName, LIMITS.NAME_MAX) || 'مستخدم واصل',
     senderPhoto: sanitizeImageValue(sender.photoURL, LIMITS.AVATAR_DATA_MAX),
-    senderRole: sender.role,
+    senderRole: sender.role === 'admin' ? 'admin' : 'user',
     text,
   };
   if (typeof navigator !== 'undefined' && !navigator.onLine) {
@@ -395,6 +395,7 @@ export async function sendLoungeMessage(
     });
     return { queued: false };
   } catch (error) {
+    console.error('sendLoungeMessage failed:', { path: 'lounge', senderId: sender.uid, error });
     if (isOfflineFailure(error)) {
       await enqueueOfflineAction('sendLounge', clean);
       return { queued: true };
@@ -459,7 +460,7 @@ export async function sendDirectMessage(
   const clean = {
     convId,
     senderId: sender.uid,
-    senderName: sanitizeText(sender.displayName, LIMITS.NAME_MAX),
+    senderName: sanitizeText(sender.displayName, LIMITS.NAME_MAX) || 'مستخدم واصل',
     text,
   };
   if (typeof navigator !== 'undefined' && !navigator.onLine) {

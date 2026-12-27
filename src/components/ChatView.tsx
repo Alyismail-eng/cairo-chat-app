@@ -58,6 +58,7 @@ export function ChatView({
 }: ChatViewProps) {
   const [selectedMode, setSelectedMode] = useState<'lounge' | 'dm'>('lounge');
   const [activeConvId, setActiveConvId] = useState<string | null>(null);
+  const [convReady, setConvReady] = useState(false);
   const [activeOtherUser, setActiveOtherUser] = useState<UserProfile | null>(null);
   const [threadOpen, setThreadOpen] = useState(Boolean(initialTargetUid));
   const [openedFromDirectLink, setOpenedFromDirectLink] = useState(Boolean(initialTargetUid));
@@ -129,9 +130,9 @@ export function ChatView({
     return unsub;
   }, [threadOpen, selectedMode]);
 
-  // Subscribe to selected DM thread
+  // Subscribe to selected DM thread (ONLY after parent conversation doc exists)
   useEffect(() => {
-    if (!threadOpen || selectedMode !== 'dm' || !activeConvId) return;
+    if (!threadOpen || selectedMode !== 'dm' || !activeConvId || !convReady) return;
     const path = `conversations/${activeConvId}/messages`;
     const q = query(collection(db, path), orderBy('createdAt', 'asc'), limit(100));
     const unsub = onSnapshot(
@@ -148,7 +149,7 @@ export function ChatView({
       }
     );
     return unsub;
-  }, [threadOpen, selectedMode, activeConvId]);
+  }, [threadOpen, selectedMode, activeConvId, convReady]);
 
   const openDmWith = async (other: UserProfile, fromExternal = false) => {
     setChatError('');
@@ -172,14 +173,20 @@ export function ChatView({
     const unifiedId = makeConversationId(me.uid, other.uid);
     setActiveOtherUser(other);
     setActiveConvId(unifiedId);
+    setConvReady(false);
+    setDmMsgs([]);
     setSelectedMode('dm');
     setOpenedFromDirectLink(fromExternal);
     setThreadOpen(true);
 
     try {
       await getOrCreateDmConversation(me, other);
+      setConvReady(true);
     } catch (err) {
-      console.error('getOrCreateDmConversation failed:', { unifiedId, err });
+      console.error('getOrCreateDmConversation failed:', {
+        path: `conversations/${unifiedId}`,
+        err,
+      });
       setChatError(
         formatChatErrorAr(
           err,
@@ -274,6 +281,10 @@ export function ChatView({
           setChatError('حساب الأدمن للمتابعة فقط');
           return;
         }
+        if (!convReady && activeOtherUser) {
+          await getOrCreateDmConversation(me, activeOtherUser);
+          setConvReady(true);
+        }
         await sendDirectMessage(activeConvId, me, rawText, activeOtherUser);
       }
     } catch (err) {
@@ -349,7 +360,6 @@ export function ChatView({
               {conversations.map((conv) => {
                 const otherUid = conv.participantIds.find((id) => id !== me.uid) || '';
                 const other = membersById[otherUid];
-                const unifiedId = otherUid ? makeConversationId(me.uid, otherUid) : conv.id;
                 return (
                   <button
                     key={conv.id}
@@ -362,7 +372,8 @@ export function ChatView({
                       }
                       setChatError('');
                       setListError('');
-                      setActiveConvId(unifiedId);
+                      setActiveConvId(conv.id);
+                      setConvReady(true);
                       setActiveOtherUser(
                         other || {
                           uid: otherUid,
