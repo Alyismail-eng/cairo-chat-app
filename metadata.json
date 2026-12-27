@@ -1,0 +1,6 @@
+{
+  "name": "أسطى القاهرة - محاكي الميكروباص",
+  "description": "لعبة قيادة ميكروباص في شوارع القاهرة المزدحمة بملف HTML واحد يعمل فوراً مع صوتيات Web Audio وتحكم باللمس والكيبورد.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
