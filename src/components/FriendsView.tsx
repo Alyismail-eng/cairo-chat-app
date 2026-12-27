@@ -11,15 +11,22 @@ import {
 import { db } from '../lib/firebase';
 import {
   acceptFriendRequest,
+  followUser,
+  formatChatErrorAr,
+  makeFollowId,
   makePairId,
   rejectOrCancelFriendRequest,
   removeFriend,
   sendFriendRequest,
+  unfollowUser,
 } from '../lib/socialApi';
 import {
+  Follow,
   formatRelativeAr,
   FriendRequest,
   Friendship,
+  getUserId,
+  isAdminProfile,
   isUserOnline,
   UserProfile,
 } from '../types/social';
@@ -37,7 +44,9 @@ export function FriendsView({ me, members, onStartChat, onOpenProfile }: Friends
   const [subTab, setSubTab] = useState<'all' | 'friends' | 'requests'>('all');
   const [friendships, setFriendships] = useState<Friendship[]>([]);
   const [requests, setRequests] = useState<FriendRequest[]>([]);
+  const [myFollows, setMyFollows] = useState<Follow[]>([]);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [actionError, setActionError] = useState('');
 
   useEffect(() => {
     const unsubF = onSnapshot(
@@ -56,9 +65,18 @@ export function FriendsView({ me, members, onStartChat, onOpenProfile }: Friends
       () => setRequests([])
     );
 
+    const unsubFollows = onSnapshot(
+      query(collection(db, 'follows'), where('followerUid', '==', me.uid), limit(100)),
+      (snap) => {
+        setMyFollows(snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<Follow, 'id'>) })));
+      },
+      () => setMyFollows([])
+    );
+
     return () => {
       unsubF();
       unsubR();
+      unsubFollows();
     };
   }, [me.uid]);
 
@@ -87,9 +105,13 @@ export function FriendsView({ me, members, onStartChat, onOpenProfile }: Friends
   }, [requests]);
 
   const runAction = async (id: string, fn: () => Promise<void>) => {
+    setActionError('');
     setBusyId(id);
     try {
       await fn();
+    } catch (err) {
+      console.error('FriendsView action failed:', err);
+      setActionError(formatChatErrorAr(err, 'تعذر إتمام الطلب، حاول مرة أخرى.'));
     } finally {
       setBusyId(null);
     }
@@ -163,6 +185,12 @@ export function FriendsView({ me, members, onStartChat, onOpenProfile }: Friends
             الطلبات ({incomingRequests.length})
           </button>
         </div>
+
+        {actionError && (
+          <p className="mt-3 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs font-semibold text-red-700 dark:border-red-900/50 dark:bg-red-950/40 dark:text-red-300">
+            {actionError}
+          </p>
+        )}
       </div>
 
       {/* Incoming Friend Requests */}
@@ -290,8 +318,41 @@ export function FriendsView({ me, members, onStartChat, onOpenProfile }: Friends
                       </div>
                     </button>
 
-                    <div className="flex items-center gap-2">
-                      {isFriend ? (
+                    <div className="relative z-10 flex items-center gap-2 pointer-events-auto">
+                      {isAdminProfile(m) ? (
+                        (() => {
+                          const followId = makeFollowId(me.uid, m.uid);
+                          const following = myFollows.some((f) => f.id === followId);
+                          return (
+                            <button
+                              type="button"
+                              disabled={busyId === followId}
+                              onClick={() =>
+                                runAction(followId, () =>
+                                  following ? unfollowUser(me.uid, m.uid) : followUser(me, m)
+                                )
+                              }
+                              className={`inline-flex min-h-[38px] flex-1 items-center justify-center gap-1 rounded-lg px-2.5 text-xs font-bold transition disabled:opacity-50 ${
+                                following
+                                  ? 'border border-slate-300 bg-white text-[#1C1E21] hover:bg-slate-50 dark:border-[#4E4F50] dark:bg-[#3A3B3C] dark:text-[#E4E6EB]'
+                                  : 'bg-[#1877F2] text-white hover:bg-[#166FE5]'
+                              }`}
+                            >
+                              {following ? (
+                                <>
+                                  <Check className="h-3.5 w-3.5 text-emerald-600" />
+                                  متابَع
+                                </>
+                              ) : (
+                                <>
+                                  <UserPlus className="h-3.5 w-3.5" />
+                                  متابعة
+                                </>
+                              )}
+                            </button>
+                          );
+                        })()
+                      ) : isFriend ? (
                         <button
                           type="button"
                           disabled={busyId === pairId}
@@ -340,11 +401,23 @@ export function FriendsView({ me, members, onStartChat, onOpenProfile }: Friends
 
                       <button
                         type="button"
-                        onClick={() => onStartChat(m.uid)}
-                        className="inline-flex min-h-[38px] items-center justify-center gap-1 rounded-lg bg-[#F0F2F5] px-3 text-xs font-semibold text-[#1C1E21] hover:bg-slate-200 dark:bg-[#3A3B3C] dark:text-[#E4E6EB]"
+                        onClick={() => {
+                          setActionError('');
+                          if (me.isBanned) {
+                            setActionError('حسابك موقوف حالياً ولا يمكنك إرسال رسائل.');
+                            return;
+                          }
+                          const targetUid = getUserId(m);
+                          if (!targetUid) {
+                            setActionError('تعذر تحديد معرف هذا المستخدم.');
+                            return;
+                          }
+                          onStartChat(targetUid);
+                        }}
+                        className="relative z-10 inline-flex min-h-[38px] items-center justify-center gap-1 rounded-lg bg-[#F0F2F5] px-3 text-xs font-semibold text-[#1C1E21] hover:bg-slate-200 dark:bg-[#3A3B3C] dark:text-[#E4E6EB]"
                       >
                         <MessageSquare className="h-3.5 w-3.5 text-[#1877F2]" />
-                        دردشة
+                        إرسال رسالة
                       </button>
                     </div>
                   </div>

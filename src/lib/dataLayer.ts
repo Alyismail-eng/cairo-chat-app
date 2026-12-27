@@ -14,6 +14,7 @@ import {
 import { APP_CONFIG, getNativeBridge, isNativeApk } from '../config/appConfig';
 import {
   BOOTSTRAP_ADMIN_EMAIL,
+  isAdminProfile,
   LIMITS,
   SupportTicketCategory,
   SupportTicketStatus,
@@ -59,7 +60,26 @@ export function makePairId(uidA: string, uidB: string): string {
 }
 
 export function makeConversationId(uidA: string, uidB: string): string {
-  return makePairId(uidA, uidB);
+  return [uidA, uidB].sort().join('_');
+}
+
+export function makeFollowId(followerUid: string, targetUid: string): string {
+  return `${followerUid}_${targetUid}`;
+}
+
+export function formatChatErrorAr(error: unknown, fallback = 'تعذر إتمام العملية، حاول مرة أخرى.'): string {
+  const raw = error instanceof Error ? error.message : String(error ?? '');
+  const lower = raw.toLowerCase();
+  if (lower.includes('permission') || lower.includes('insufficient')) {
+    return 'لا توجد صلاحية كافية لإتمام هذه العملية (راجع قواعد Firestore أو حالة الحساب).';
+  }
+  if (lower.includes('banned') || lower.includes('موقوف')) {
+    return 'حسابك موقوف حالياً ولا يمكنك إرسال رسائل.';
+  }
+  if (lower.includes('offline') || lower.includes('unavailable') || lower.includes('network')) {
+    return 'لا يوجد اتصال مستقر بالإنترنت — تحقق من الشبكة وحاول مجدداً.';
+  }
+  return fallback;
 }
 
 function isOfflineFailure(error: unknown): boolean {
@@ -449,6 +469,7 @@ export async function sendDirectMessage(
     await batch.commit();
     return { queued: false };
   } catch (error) {
+    console.error('sendDirectMessage failed:', { convId, senderId: sender.uid, error });
     if (isOfflineFailure(error)) {
       await enqueueOfflineAction('sendDm', clean);
       return { queued: true };
@@ -469,6 +490,9 @@ export async function deleteDirectMessage(convId: string, msgId: string): Promis
 
 export async function sendFriendRequest(me: UserProfile, target: UserProfile): Promise<void> {
   if (me.uid === target.uid) return;
+  if (isAdminProfile(target)) {
+    throw new Error('حساب الإدارة للمتابعة فقط ولا يقبل طلبات صداقة.');
+  }
   const reqId = makePairId(me.uid, target.uid);
   const reqRef = doc(db, 'friendRequests', reqId);
   try {
@@ -485,7 +509,33 @@ export async function sendFriendRequest(me: UserProfile, target: UserProfile): P
       updatedAt: serverTimestamp(),
     });
   } catch (error) {
+    console.error('sendFriendRequest failed:', { reqId, toUid: target.uid, error });
     handleFirestoreError(error, OperationType.WRITE, `friendRequests/${reqId}`);
+  }
+}
+
+export async function followUser(me: UserProfile, target: UserProfile): Promise<void> {
+  if (me.uid === target.uid) return;
+  const followId = makeFollowId(me.uid, target.uid);
+  try {
+    await setDoc(doc(db, 'follows', followId), {
+      followerUid: me.uid,
+      targetUid: target.uid,
+      createdAt: serverTimestamp(),
+    });
+  } catch (error) {
+    console.error('followUser failed:', { followId, error });
+    handleFirestoreError(error, OperationType.WRITE, `follows/${followId}`);
+  }
+}
+
+export async function unfollowUser(followerUid: string, targetUid: string): Promise<void> {
+  const followId = makeFollowId(followerUid, targetUid);
+  try {
+    await deleteDoc(doc(db, 'follows', followId));
+  } catch (error) {
+    console.error('unfollowUser failed:', { followId, error });
+    handleFirestoreError(error, OperationType.DELETE, `follows/${followId}`);
   }
 }
 

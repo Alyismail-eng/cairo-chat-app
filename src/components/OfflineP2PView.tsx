@@ -361,14 +361,23 @@ export function OfflineP2PView({ defaultName }: OfflineP2PViewProps) {
               رسائلك تُحفظ على جهازك وتصل مباشرة دون باقة إنترنت أو سيرفر خارجي.
             </p>
           </div>
-          <input
-            type="text"
-            maxLength={40}
-            value={myName}
-            onChange={(e) => setMyName(e.target.value)}
-            placeholder="اسمك الظاهر للأجهزة القريبة"
-            className="min-h-[40px] w-full rounded-xl border border-slate-300 bg-[#F0F2F5] px-3 text-sm text-[#1C1E21] outline-none focus:border-[#1877F2] sm:w-52 dark:border-[#4E4F50] dark:bg-[#3A3B3C] dark:text-[#E4E6EB]"
-          />
+          <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
+            <a
+              href="wasel://nearby"
+              className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl border border-[#1877F2]/30 bg-[#1877F2]/10 px-3.5 text-xs font-bold text-[#1877F2] transition hover:bg-[#1877F2] hover:text-white dark:border-[#2D88FF]/40 dark:bg-[#2D88FF]/15 dark:text-[#2D88FF]"
+            >
+              <Bluetooth className="h-4 w-4" />
+              اتصال قريب
+            </a>
+            <input
+              type="text"
+              maxLength={40}
+              value={myName}
+              onChange={(e) => setMyName(e.target.value)}
+              placeholder="اسمك الظاهر للأجهزة القريبة"
+              className="min-h-[40px] min-w-[160px] flex-1 rounded-xl border border-slate-300 bg-[#F0F2F5] px-3 text-sm text-[#1C1E21] outline-none focus:border-[#1877F2] sm:w-52 dark:border-[#4E4F50] dark:bg-[#3A3B3C] dark:text-[#E4E6EB]"
+            />
+          </div>
         </div>
 
         <div className="mt-4 grid grid-cols-3 gap-1.5 rounded-xl bg-[#F0F2F5] p-1 dark:bg-[#3A3B3C]">

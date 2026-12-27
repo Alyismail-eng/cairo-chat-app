@@ -22,16 +22,23 @@ import { compressImageFile, isValidImageValue } from '../lib/imageUtils';
 import {
   acceptFriendRequest,
   deletePost,
+  followUser,
+  formatChatErrorAr,
+  makeFollowId,
   makePairId,
   rejectOrCancelFriendRequest,
   removeFriend,
   sendFriendRequest,
+  unfollowUser,
   updateMyProfile,
 } from '../lib/socialApi';
 import {
+  Follow,
   formatRelativeAr,
   FriendRequest,
   Friendship,
+  getUserId,
+  isAdminProfile,
   isUserOnline,
   LIMITS,
   Post,
@@ -58,8 +65,13 @@ export function ProfileView({
   onProfileUpdated,
 }: ProfileViewProps) {
   const isMe = target.uid === me.uid;
+  const targetIsAdmin = isAdminProfile(target);
   const [posts, setPosts] = useState<Post[]>([]);
   const [friendCount, setFriendCount] = useState(0);
+  const [followersCount, setFollowersCount] = useState(0);
+  const [isFollowing, setIsFollowing] = useState(false);
+  const [actionBusy, setActionBusy] = useState(false);
+  const [actionError, setActionError] = useState('');
   const [myFriendships, setMyFriendships] = useState<Friendship[]>([]);
   const [myRequests, setMyRequests] = useState<FriendRequest[]>([]);
 
@@ -137,9 +149,31 @@ export function ProfileView({
     return unsub;
   }, [target.uid, isMe]);
 
-  // My friend state when viewing another user
+  // Followers count & follow state (used for admins and public profiles)
   useEffect(() => {
-    if (isMe) return;
+    const q = query(
+      collection(db, 'follows'),
+      where('targetUid', '==', target.uid),
+      limit(200)
+    );
+    const unsub = onSnapshot(
+      q,
+      (snap) => {
+        const list = snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<Follow, 'id'>) }));
+        setFollowersCount(list.length);
+        setIsFollowing(list.some((f) => f.id === makeFollowId(me.uid, target.uid)));
+      },
+      () => {
+        setFollowersCount(0);
+        setIsFollowing(false);
+      }
+    );
+    return unsub;
+  }, [target.uid, me.uid]);
+
+  // My friend state when viewing another user (non-admin)
+  useEffect(() => {
+    if (isMe || targetIsAdmin) return;
     const unsubF = onSnapshot(
       query(collection(db, 'friends'), where('participantIds', 'array-contains', me.uid), limit(100)),
       (snap) => setMyFriendships(snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<Friendship, 'id'>) }))),
@@ -154,7 +188,7 @@ export function ProfileView({
       unsubF();
       unsubR();
     };
-  }, [isMe, me.uid]);
+  }, [isMe, targetIsAdmin, me.uid]);
 
   const pairId = makePairId(me.uid, target.uid);
   const isFriend = myFriendships.some((f) => f.id === pairId);
@@ -223,7 +257,7 @@ export function ProfileView({
 
       {/* Profile Header Card */}
       <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-[#3A3B3C] dark:bg-[#242526]">
-        <div className="h-24 bg-gradient-to-l from-[#1877F2] via-[#2D88FF] to-[#0D9488] sm:h-32" />
+        <div className="pointer-events-none h-24 bg-gradient-to-l from-[#1877F2] via-[#2D88FF] to-[#0D9488] sm:h-32" />
         <div className="px-5 pb-5">
           <div className="-mt-12 flex flex-wrap items-end justify-between gap-4">
             <div className="flex items-end gap-4">
@@ -253,7 +287,7 @@ export function ProfileView({
               </div>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="relative z-10 flex flex-wrap items-center gap-2 pointer-events-auto">
               {isMe ? (
                 <button
                   type="button"
@@ -268,10 +302,60 @@ export function ProfileView({
                 </button>
               ) : (
                 <>
-                  {isFriend ? (
+                  {targetIsAdmin ? (
                     <button
                       type="button"
-                      onClick={() => removeFriend(me.uid, target.uid)}
+                      disabled={actionBusy}
+                      onClick={async () => {
+                        setActionError('');
+                        setActionBusy(true);
+                        try {
+                          if (isFollowing) {
+                            await unfollowUser(me.uid, target.uid);
+                          } else {
+                            await followUser(me, target);
+                          }
+                        } catch (err) {
+                          setActionError(
+                            formatChatErrorAr(err, 'تعذر تحديث حالة المتابعة، حاول مرة أخرى.')
+                          );
+                        } finally {
+                          setActionBusy(false);
+                        }
+                      }}
+                      className={`inline-flex min-h-[42px] items-center gap-1.5 rounded-xl px-4 text-xs font-bold transition disabled:opacity-50 ${
+                        isFollowing
+                          ? 'border border-slate-300 bg-white text-[#1C1E21] hover:bg-slate-50 dark:border-[#4E4F50] dark:bg-[#3A3B3C] dark:text-[#E4E6EB]'
+                          : 'bg-[#1877F2] text-white hover:bg-[#166FE5]'
+                      }`}
+                    >
+                      {isFollowing ? (
+                        <>
+                          <Check className="h-4 w-4 text-emerald-600" />
+                          متابَع
+                        </>
+                      ) : (
+                        <>
+                          <UserPlus className="h-4 w-4" />
+                          متابعة
+                        </>
+                      )}
+                    </button>
+                  ) : isFriend ? (
+                    <button
+                      type="button"
+                      disabled={actionBusy}
+                      onClick={async () => {
+                        setActionError('');
+                        setActionBusy(true);
+                        try {
+                          await removeFriend(me.uid, target.uid);
+                        } catch (err) {
+                          setActionError(formatChatErrorAr(err, 'تعذر إلغاء الصداقة.'));
+                        } finally {
+                          setActionBusy(false);
+                        }
+                      }}
                       className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-slate-300 px-3.5 text-xs font-semibold text-[#1C1E21] hover:bg-red-50 hover:text-red-600 dark:border-[#4E4F50] dark:text-[#E4E6EB]"
                     >
                       <UserMinus className="h-4 w-4" />
@@ -281,7 +365,18 @@ export function ProfileView({
                     <div className="flex items-center gap-1.5">
                       <button
                         type="button"
-                        onClick={() => acceptFriendRequest(activeReq.id, activeReq.participantIds)}
+                        disabled={actionBusy}
+                        onClick={async () => {
+                          setActionError('');
+                          setActionBusy(true);
+                          try {
+                            await acceptFriendRequest(activeReq.id, activeReq.participantIds);
+                          } catch (err) {
+                            setActionError(formatChatErrorAr(err, 'تعذر قبول الطلب.'));
+                          } finally {
+                            setActionBusy(false);
+                          }
+                        }}
                         className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-[#1877F2] px-4 text-xs font-bold text-white hover:bg-[#166FE5]"
                       >
                         <UserCheck className="h-4 w-4" />
@@ -289,7 +384,18 @@ export function ProfileView({
                       </button>
                       <button
                         type="button"
-                        onClick={() => rejectOrCancelFriendRequest(activeReq.id)}
+                        disabled={actionBusy}
+                        onClick={async () => {
+                          setActionError('');
+                          setActionBusy(true);
+                          try {
+                            await rejectOrCancelFriendRequest(activeReq.id);
+                          } catch (err) {
+                            setActionError(formatChatErrorAr(err, 'تعذر رفض الطلب.'));
+                          } finally {
+                            setActionBusy(false);
+                          }
+                        }}
                         className="inline-flex min-h-[42px] items-center rounded-xl border border-slate-300 px-3 text-xs font-semibold dark:border-[#4E4F50]"
                       >
                         رفض
@@ -298,7 +404,18 @@ export function ProfileView({
                   ) : activeReq?.fromUid === me.uid ? (
                     <button
                       type="button"
-                      onClick={() => rejectOrCancelFriendRequest(activeReq.id)}
+                      disabled={actionBusy}
+                      onClick={async () => {
+                        setActionError('');
+                        setActionBusy(true);
+                        try {
+                          await rejectOrCancelFriendRequest(activeReq.id);
+                        } catch (err) {
+                          setActionError(formatChatErrorAr(err, 'تعذر إلغاء طلب الصداقة.'));
+                        } finally {
+                          setActionBusy(false);
+                        }
+                      }}
                       className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-slate-300 px-3.5 text-xs font-semibold text-[#65676B] dark:border-[#4E4F50] dark:text-[#B0B3B8]"
                     >
                       إلغاء طلب الصداقة
@@ -306,7 +423,18 @@ export function ProfileView({
                   ) : (
                     <button
                       type="button"
-                      onClick={() => sendFriendRequest(me, target)}
+                      disabled={actionBusy}
+                      onClick={async () => {
+                        setActionError('');
+                        setActionBusy(true);
+                        try {
+                          await sendFriendRequest(me, target);
+                        } catch (err) {
+                          setActionError(formatChatErrorAr(err, 'تعذر إرسال طلب الصداقة.'));
+                        } finally {
+                          setActionBusy(false);
+                        }
+                      }}
                       className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-[#1877F2] px-4 text-xs font-bold text-white hover:bg-[#166FE5]"
                     >
                       <UserPlus className="h-4 w-4" />
@@ -316,11 +444,23 @@ export function ProfileView({
 
                   <button
                     type="button"
-                    onClick={() => onStartChat(target.uid)}
-                    className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-[#F0F2F5] px-4 text-xs font-bold text-[#1C1E21] hover:bg-slate-200 dark:bg-[#3A3B3C] dark:text-[#E4E6EB]"
+                    onClick={() => {
+                      setActionError('');
+                      if (me.isBanned) {
+                        setActionError('حسابك موقوف حالياً ولا يمكنك إرسال رسائل.');
+                        return;
+                      }
+                      const targetUid = getUserId(target);
+                      if (!targetUid) {
+                        setActionError('تعذر تحديد معرف هذا المستخدم.');
+                        return;
+                      }
+                      onStartChat(targetUid);
+                    }}
+                    className="relative z-10 inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-[#F0F2F5] px-4 text-xs font-bold text-[#1C1E21] hover:bg-slate-200 dark:bg-[#3A3B3C] dark:text-[#E4E6EB]"
                   >
                     <MessageSquare className="h-4 w-4 text-[#1877F2]" />
-                    مراسلة
+                    إرسال رسالة
                   </button>
                 </>
               )}
@@ -338,13 +478,28 @@ export function ProfileView({
               </strong>{' '}
               <span className="text-xs text-[#65676B] dark:text-[#B0B3B8]">منشور</span>
             </div>
-            <div>
-              <strong className="font-display text-lg text-[#1C1E21] dark:text-[#E4E6EB]">
-                {friendCount}
-              </strong>{' '}
-              <span className="text-xs text-[#65676B] dark:text-[#B0B3B8]">صديق</span>
-            </div>
+            {targetIsAdmin ? (
+              <div>
+                <strong className="font-display text-lg text-[#1C1E21] dark:text-[#E4E6EB]">
+                  {followersCount}
+                </strong>{' '}
+                <span className="text-xs text-[#65676B] dark:text-[#B0B3B8]">متابع</span>
+              </div>
+            ) : (
+              <div>
+                <strong className="font-display text-lg text-[#1C1E21] dark:text-[#E4E6EB]">
+                  {friendCount}
+                </strong>{' '}
+                <span className="text-xs text-[#65676B] dark:text-[#B0B3B8]">صديق</span>
+              </div>
+            )}
           </div>
+
+          {actionError && (
+            <p className="mt-3 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs font-semibold text-red-700 dark:border-red-900/50 dark:bg-red-950/40 dark:text-red-300">
+              {actionError}
+            </p>
+          )}
 
           {notice && (
             <p className="mt-3 inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-600 dark:text-emerald-400">

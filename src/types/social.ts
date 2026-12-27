@@ -28,13 +28,24 @@ export const FIREBASE_PROJECT_ID = APP_CONFIG.DEFAULT_FIREBASE_PROJECT_ID;
 
 export interface UserProfile {
   uid: string;
+  id?: string;
   displayName: string;
   photoURL: string;
   bio: string;
   role: UserRole;
+  isAdmin?: boolean;
   isBanned: boolean;
   createdAt?: Timestamp | null;
   lastSeenAt?: Timestamp | null;
+}
+
+export function getUserId(user?: Partial<UserProfile> | null): string {
+  return (user?.uid || user?.id || '').trim();
+}
+
+export function isAdminProfile(user?: Partial<UserProfile> | null): boolean {
+  if (!user) return false;
+  return user.role === 'admin' || user.isAdmin === true;
 }
 
 export interface UserPrivate {
@@ -130,6 +141,13 @@ export interface FriendRequest {
 export interface Friendship {
   id: string;
   participantIds: string[];
+  createdAt?: Timestamp | null;
+}
+
+export interface Follow {
+  id: string;
+  followerUid: string;
+  targetUid: string;
   createdAt?: Timestamp | null;
 }
 

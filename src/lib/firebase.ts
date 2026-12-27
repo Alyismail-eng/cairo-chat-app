@@ -138,7 +138,7 @@ export function sanitizeImageValue(
 }
 
 export function sanitizeText(raw: string, max: number): string {
-  return raw.trim().slice(0, max);
+  return String(raw ?? '').normalize('NFC').trim().slice(0, max);
 }
 
 export function isValidFirestoreId(id: string): boolean {

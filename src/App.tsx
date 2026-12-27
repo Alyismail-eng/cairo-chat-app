@@ -34,7 +34,7 @@ import {
   isVerifiedBootstrapAdmin,
   pingPresence,
 } from './lib/socialApi';
-import { AppTab, isUserOnline, UserProfile } from './types/social';
+import { AppTab, getUserId, isAdminProfile, isUserOnline, UserProfile } from './types/social';
 
 const THEME_KEY = 'wasel_theme_dark_v1';
 
@@ -54,8 +54,11 @@ export default function App() {
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [members, setMembers] = useState<UserProfile[]>([]);
   const [tab, setTab] = useState<AppTab>('feed');
+  const [previousTab, setPreviousTab] = useState<AppTab>('feed');
   const [guestOfflineMode, setGuestOfflineMode] = useState(false);
   const [chatTargetUid, setChatTargetUid] = useState<string | null>(null);
+  const [chatOverlayOpen, setChatOverlayOpen] = useState(false);
+  const [actionToast, setActionToast] = useState('');
   const [profileTargetUid, setProfileTargetUid] = useState<string | null>(null);
   const [verifySent, setVerifySent] = useState(false);
   const [queuedCount, setQueuedCount] = useState(0);
@@ -189,14 +192,28 @@ export default function App() {
     return unsub;
   }, [authReady, fbUser]);
 
-  const isAdmin = Boolean(profile?.role === 'admin' || isVerifiedBootstrapAdmin(fbUser));
+  const isAdmin = Boolean(isAdminProfile(profile) || isVerifiedBootstrapAdmin(fbUser));
 
-  const openChatWith = (uid: string) => {
+  const openChat = (targetUid: string) => {
+    setActionToast('');
+    const uid = (targetUid || '').trim();
+    if (!uid) {
+      setActionToast('تعذر تحديد معرف هذا المستخدم لبدء المحادثة.');
+      return;
+    }
+    if (profile?.isBanned) {
+      setActionToast('حسابك موقوف حالياً ولا يمكنك إرسال رسائل.');
+      return;
+    }
+    if (tab !== 'chat') {
+      setPreviousTab(tab);
+    }
     setChatTargetUid(uid);
     setTab('chat');
   };
 
   const openProfile = (uid: string) => {
+    setChatOverlayOpen(false);
     setProfileTargetUid(uid);
     setTab('profile');
   };
@@ -291,9 +308,12 @@ export default function App() {
   return (
     <div
       dir="rtl"
-      className="flex min-h-dvh flex-col bg-[#F0F2F5] pb-20 md:pb-6 dark:bg-[#18191A]"
+      className={`flex min-h-dvh flex-col bg-[#F0F2F5] dark:bg-[#18191A] ${
+        chatOverlayOpen ? 'pb-0' : 'pb-20 md:pb-6'
+      }`}
     >
-      {/* Compact Sticky Top Bar */}
+      {/* Compact Sticky Top Bar (hidden while full-screen chat is open) */}
+      {!chatOverlayOpen && (
       <header className="pt-safe sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur-md dark:border-[#3A3B3C] dark:bg-[#242526]/95">
         <div className="mx-auto flex h-14 max-w-7xl items-center justify-between gap-3 px-3 sm:px-5">
           {/* Zone 1: Brand Wordmark */}
@@ -398,6 +418,23 @@ export default function App() {
           </div>
         </div>
       </header>
+      )}
+
+      {/* Action error notice (e.g. banned user or missing UID when pressing Send Message) */}
+      {actionToast && (
+        <div className="mx-auto mt-3 w-full max-w-7xl px-3 sm:px-5">
+          <div className="flex items-center justify-between gap-2 rounded-xl border border-red-200 bg-red-50 px-4 py-2.5 text-xs font-semibold text-red-800 dark:border-red-900/50 dark:bg-red-950/40 dark:text-red-200">
+            <span>{actionToast}</span>
+            <button
+              type="button"
+              onClick={() => setActionToast('')}
+              className="font-bold underline"
+            >
+              إغلاق
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Offline Connection or Pending Sync Queue Notice */}
       {(!isOnline || queuedCount > 0) && (
@@ -534,7 +571,7 @@ export default function App() {
             <FeedView
               me={profile}
               isAdmin={isAdmin}
-              onMessageAuthor={openChatWith}
+              onMessageAuthor={openChat}
               onOpenProfile={openProfile}
             />
           )}
@@ -542,7 +579,7 @@ export default function App() {
             <FriendsView
               me={profile}
               members={members}
-              onStartChat={openChatWith}
+              onStartChat={openChat}
               onOpenProfile={openProfile}
             />
           )}
@@ -554,6 +591,11 @@ export default function App() {
               initialTargetUid={chatTargetUid}
               onClearTarget={() => setChatTargetUid(null)}
               onOpenProfile={openProfile}
+              onThreadOpenChange={setChatOverlayOpen}
+              onCloseOverlay={() => {
+                setChatOverlayOpen(false);
+                setTab(previousTab === 'chat' ? 'feed' : previousTab);
+              }}
             />
           )}
           {tab === 'offline' && <OfflineP2PView defaultName={profile.displayName} />}
@@ -567,7 +609,7 @@ export default function App() {
                   ? () => setProfileTargetUid(profile.uid)
                   : undefined
               }
-              onStartChat={openChatWith}
+              onStartChat={openChat}
               onProfileUpdated={(patch) =>
                 setProfile((prev) => (prev ? { ...prev, ...patch } : prev))
               }
@@ -609,7 +651,7 @@ export default function App() {
                             name={m.displayName}
                             src={m.photoURL}
                             size="sm"
-                            isAdmin={m.role === 'admin'}
+                            isAdmin={isAdminProfile(m)}
                             online={isUserOnline(m.lastSeenAt)}
                           />
                           <span className="truncate text-sm font-medium text-[#1C1E21] dark:text-[#E4E6EB]">
@@ -618,10 +660,10 @@ export default function App() {
                         </button>
                         <button
                           type="button"
-                          onClick={() => openChatWith(m.uid)}
+                          onClick={() => openChat(getUserId(m))}
                           aria-label={`مراسلة ${m.displayName}`}
-                          title="مراسلة"
-                          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[#65676B] transition hover:bg-[#1877F2]/10 hover:text-[#1877F2] dark:text-[#B0B3B8]"
+                          title="إرسال رسالة"
+                          className="relative z-10 pointer-events-auto flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[#65676B] transition hover:bg-[#1877F2]/10 hover:text-[#1877F2] dark:text-[#B0B3B8]"
                         >
                           <MessageCircle className="h-4 w-4" />
                         </button>
@@ -669,7 +711,8 @@ export default function App() {
         </div>
       </footer>
 
-      {/* Mobile Fixed Bottom Tab Bar */}
+      {/* Mobile Fixed Bottom Tab Bar (hidden while full-screen chat is open) */}
+      {!chatOverlayOpen && (
       <nav
         aria-label="تنقل الهاتف"
         className="pb-safe fixed inset-x-0 bottom-0 z-40 border-t border-slate-200 bg-white/95 backdrop-blur-md md:hidden dark:border-[#3A3B3C] dark:bg-[#242526]/95"
@@ -699,6 +742,7 @@ export default function App() {
           })}
         </div>
       </nav>
+      )}
     </div>
   );
 }

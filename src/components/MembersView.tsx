@@ -1,7 +1,7 @@
 import { FormEvent, useState } from 'react';
 import { Check, MessageSquare, Pencil, Search } from 'lucide-react';
 import { updateMyProfile } from '../lib/socialApi';
-import { LIMITS, UserProfile } from '../types/social';
+import { getUserId, LIMITS, UserProfile } from '../types/social';
 import { Avatar } from './Avatar';
 
 interface MembersViewProps {
@@ -176,14 +176,14 @@ export function MembersView({ me, members, onStartChat, onProfileUpdated }: Memb
                   </p>
                 </div>
               </div>
-              {m.uid !== me.uid && (
+              {getUserId(m) !== me.uid && (
                 <button
                   type="button"
-                  onClick={() => onStartChat(m.uid)}
-                  className="inline-flex min-h-[38px] shrink-0 items-center gap-1.5 rounded-lg bg-[#1877F2]/10 px-3 text-xs font-semibold text-[#1877F2] transition hover:bg-[#1877F2] hover:text-white dark:bg-[#2D88FF]/15 dark:text-[#2D88FF] dark:hover:bg-[#2D88FF] dark:hover:text-white"
+                  onClick={() => onStartChat(getUserId(m))}
+                  className="relative z-10 pointer-events-auto inline-flex min-h-[38px] shrink-0 items-center gap-1.5 rounded-lg bg-[#1877F2]/10 px-3 text-xs font-semibold text-[#1877F2] transition hover:bg-[#1877F2] hover:text-white dark:bg-[#2D88FF]/15 dark:text-[#2D88FF] dark:hover:bg-[#2D88FF] dark:hover:text-white"
                 >
                   <MessageSquare className="h-3.5 w-3.5" />
-                  مراسلة
+                  إرسال رسالة
                 </button>
               )}
             </div>

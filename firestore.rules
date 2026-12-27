@@ -69,6 +69,15 @@ service cloud.firestore {
       );
     }
 
+    function isTargetAdmin(targetUid) {
+      return exists(/databases/$(database)/documents/admins/$(targetUid))
+        || (exists(/databases/$(database)/documents/users/$(targetUid))
+          && (
+            get(/databases/$(database)/documents/users/$(targetUid)).data.role == 'admin'
+            || get(/databases/$(database)/documents/users/$(targetUid)).data.get('isAdmin', false) == true
+          ));
+    }
+
     // ---------- Validation Blueprints ----------
 
     function isValidUserProfile(data, userId) {
@@ -231,6 +240,16 @@ service cloud.firestore {
         && data.keys().hasOnly(['participantIds', 'createdAt'])
         && data.participantIds is list && data.participantIds.size() == 2
         && data.participantIds[0] is string
+        && data.createdAt is timestamp;
+    }
+
+    function isValidFollow(data, followId) {
+      return data.keys().hasAll(['followerUid', 'targetUid', 'createdAt'])
+        && data.keys().hasOnly(['followerUid', 'targetUid', 'createdAt'])
+        && isValidId(data.followerUid)
+        && isValidId(data.targetUid)
+        && data.followerUid != data.targetUid
+        && followId == data.followerUid + '_' + data.targetUid
         && data.createdAt is timestamp;
     }
 
@@ -485,6 +504,7 @@ service cloud.firestore {
         && isValidFriendRequest(incoming())
         && incoming().fromUid == request.auth.uid
         && incoming().status == 'pending'
+        && !isTargetAdmin(incoming().toUid)
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time;
       allow update: if isValidId(reqId)
@@ -515,6 +535,19 @@ service cloud.firestore {
         && getAfter(/databases/$(database)/documents/friendRequests/$(pairId)).data.status == 'accepted';
       allow update: if false;
       allow delete: if isValidId(pairId) && isSignedIn() && (request.auth.uid in existing().participantIds || isAdmin());
+    }
+
+    // ---------- /follows/{followId} (Follow-only for admins & public profiles) ----------
+    match /follows/{followId} {
+      allow get: if isValidId(followId) && isSignedIn();
+      allow list: if isSignedIn();
+      allow create: if isValidId(followId)
+        && isNotBanned()
+        && isValidFollow(incoming(), followId)
+        && incoming().followerUid == request.auth.uid
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isValidId(followId) && isSignedIn() && (existing().followerUid == request.auth.uid || isAdmin());
     }
 
     // ---------- /supportTickets/{ticketId} (Admin + Ticket Author only) ----------

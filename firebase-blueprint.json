@@ -407,6 +407,17 @@
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["authorId", "authorName", "authorEmail", "category", "subject", "body", "status", "createdAt"]
+    },
+    "Follow": {
+      "title": "Follow",
+      "description": "One-way follow relationship (required for admin accounts).",
+      "type": "object",
+      "properties": {
+        "followerUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "targetUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["followerUid", "targetUid", "createdAt"]
     }
   },
   "firestore": {
@@ -461,6 +472,10 @@
     "/supportTickets/{ticketId}": {
       "schema": { "$ref": "#/entities/SupportTicket" },
       "description": "Support reports and suggestions (author & admin only)."
+    },
+    "/follows/{followId}": {
+      "schema": { "$ref": "#/entities/Follow" },
+      "description": "One-way follow records for admin and public accounts."
     }
   }
 }

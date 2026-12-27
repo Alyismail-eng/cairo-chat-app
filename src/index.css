@@ -18,6 +18,15 @@
 
   button,
   a,
+  input,
+  textarea,
+  select,
+  [role='button'] {
+    touch-action: manipulation;
+  }
+
+  button,
+  a,
   [role='button'] {
     cursor: pointer;
   }
@@ -27,8 +36,17 @@
   padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
 }
 
+.pb-safe-chat {
+  padding-bottom: max(0.625rem, env(safe-area-inset-bottom));
+}
+
 .pt-safe {
   padding-top: max(0.25rem, env(safe-area-inset-top));
+}
+
+.chat-scroll {
+  touch-action: pan-y;
+  -webkit-overflow-scrolling: touch;
 }
 
 /* Custom subtle scrollbars for chat threads */
